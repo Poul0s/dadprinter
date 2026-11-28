@@ -1,0 +1,47 @@
+# Guide d'utilisation & Installation — DadPrinter
+
+Ce guide explique comment installer **DadPrinter** sur un téléphone Android (notamment **Xiaomi / Redmi sous MIUI ou HyperOS**) et comment s'en servir au quotidien.
+
+---
+
+## 1. Installation initiale (à faire une seule fois)
+
+1. Installez l'APK **DadPrinter** sur le téléphone.
+2. Vérifiez que le téléphone et l'imprimante (ex. **HP ENVY 5000**) sont connectés au **même réseau Wi-Fi**.
+3. Ouvrez **DadPrinter** : l'application recherche automatiquement les imprimantes sur le réseau (2 à 10 secondes).
+   - Si elle n'apparaît pas (box ou répéteur bloquant le multicast), appuyez sur **« Imprimante introuvable ? Ajouter par adresse IP »** et saisissez l'IP (ex. `192.168.1.42`).
+4. Touchez le nom de votre imprimante :
+   - Les 2 contacts de partage (**Imprimer N&B** et **Imprimer Couleur**) sont créés automatiquement.
+   - Appuyez sur **« Imprimer une page de test »** pour vérifier que tout sort bien en A4.
+5. **Activer le menu « Imprimer » d'Android** :
+   - Appuyez sur **« Ouvrir les paramètres d'impression »** → activez l'interrupteur **DadPrinter**.
+   - *(Sous Redmi MIUI / HyperOS, ce menu se trouve sinon dans Paramètres → Connexion et partage → Impression → DadPrinter.)*
+
+---
+
+## 2. Comment imprimer au quotidien
+
+### Méthode 1 — Partager comme à un contact (la plus rapide)
+1. Ouvrez un **PDF**, une **photo**, un document **Word (.docx)**, **LibreOffice (.odt)**, **Excel (.xlsx)**, **HTML**, **RTF** ou **Texte** (depuis WhatsApp, Gmail, Chrome, Fichiers…).
+2. Appuyez sur **Partager**.
+3. Choisissez :
+   - 🖨️ **Imprimer N&B** (icône noire — force le vrai Noir & Blanc, zéro encre couleur gaspillée)
+   - 🖨️ **Imprimer Couleur** (icône bleue colorée)
+4. Selon le réglage choisi dans *Paramètres* :
+   - **Mode aperçu (par défaut)** : vérifiez la miniature et le nombre de copies, puis appuyez sur le gros bouton vert **IMPRIMER**.
+   - **Mode 1-clic immédiat** : l'impression démarre automatiquement après un compte à rebours de **3 secondes** (avec bouton **Annuler / Modifier**).
+
+### Méthode 2 — Depuis le menu « Imprimer » d'Android
+Dans Chrome, Gmail, Galerie ou un lecteur PDF → menu `⋮` → **Imprimer** → sélectionnez votre imprimante DadPrinter (format A4 déjà réglé par défaut).
+
+### Méthode 3 — Depuis l'application, le Widget ou le volet rapide
+- **Écran principal DadPrinter** : gros bouton bleu **Imprimer un document** ou gros bouton vert **Imprimer une photo**.
+- **Widget sur l'écran d'accueil** : appui long sur le fond d'écran → *Widgets* → ajoutez **DadPrinter — Accès rapide**.
+- **Volet Paramètres Rapides** : tirez la barre du haut → *Modifier* → ajoutez la tuile **Imprimer**.
+
+---
+
+## 3. Conseils spécifiques Xiaomi / Redmi (MIUI & HyperOS)
+
+- **Boutons de partage** : même si MIUI replie la rangée des contacts Direct Share, les deux icônes **Imprimer N&B** et **Imprimer Couleur** restent toujours disponibles dans la liste principale des applications de partage.
+- **Économie de batterie** : si un document très long s'interrompt quand l'écran se verrouille, ouvrez **DadPrinter → Paramètres ⚙️ → Réglages batterie de DadPrinter** et choisissez **« Pas de restriction »**.

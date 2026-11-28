@@ -21,6 +21,10 @@ Le 28/11/2026, une interrogation **en lecture seule** (`Get-Printer-Attributes` 
 - **Papier par défaut** : `iso_a4_210x297mm` (A4)
 - **Particularité observée sur le statut** :
   - `printer-state-reasons = spool-area-full-report` : suffixe `-report` purement informatif (ne bloque pas l'impression et ne doit pas afficher d'erreur à l'utilisateur).
+  - En état `processing` + `spool-area-full-report`, le firmware HP ENVY peut renvoyer `printer-is-accepting-jobs = false` tout en acceptant `Validate-Job` : `PrinterStatusTranslator` affiche donc un état calme *« Imprimante occupée »* sans bloquer l'utilisateur.
+- **Validation IPPS réelle en lecture seule (`IppPrinterClient.validateJob`, 0 page imprimée)** :
+  - Connexion `ipps://192.168.1.166:631/ipp/print` (TLS auto-signé TOFU) : **OK** ✅
+  - `Validate-Job` accepté par la HP ENVY 5000 pour : **`image/pwg-raster` ✅**, **`image/urf` ✅**, **`application/PCLm` ✅**.
 
 ---
 
