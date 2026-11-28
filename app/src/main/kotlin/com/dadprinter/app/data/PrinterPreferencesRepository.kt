@@ -12,6 +12,7 @@ import com.dadprinter.core.ipp.CertificateFingerprintStore
 import com.dadprinter.core.model.ColorMode
 import com.dadprinter.core.model.DiscoveredPrinter
 import com.dadprinter.core.model.DiscoverySource
+import com.dadprinter.core.model.PrinterIdentity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -30,7 +31,9 @@ data class SavedPrinter(
     val path: String,
     val makeAndModel: String,
     val colorSupported: Boolean,
-    val duplexSupported: Boolean
+    val duplexSupported: Boolean,
+    /** printer-uuid: lets DadPrinter find the printer again when the box gives it a new IP address */
+    val uuid: String? = null
 ) {
     fun toDiscovered(): DiscoveredPrinter = DiscoveredPrinter(
         id = id,
@@ -44,7 +47,8 @@ data class SavedPrinter(
         makeAndModel = makeAndModel,
         colorSupported = colorSupported,
         duplexSupported = duplexSupported,
-        discoverySource = DiscoverySource.MANUAL_IP
+        discoverySource = DiscoverySource.MANUAL_IP,
+        uuid = uuid
     )
 }
 
@@ -80,6 +84,7 @@ class PrinterPreferencesRepository(private val context: Context) : CertificateFi
         val PRINTER_MODEL = stringPreferencesKey("printer_model")
         val PRINTER_COLOR = booleanPreferencesKey("printer_color")
         val PRINTER_DUPLEX = booleanPreferencesKey("printer_duplex")
+        val PRINTER_UUID = stringPreferencesKey("printer_uuid")
 
         val INSTANT_SHARE_PRINT = booleanPreferencesKey("instant_share_print")
         val DEFAULT_DUPLEX = booleanPreferencesKey("default_duplex")
@@ -101,7 +106,8 @@ class PrinterPreferencesRepository(private val context: Context) : CertificateFi
                 path = prefs[Keys.PRINTER_PATH] ?: "/ipp/print",
                 makeAndModel = prefs[Keys.PRINTER_MODEL] ?: "",
                 colorSupported = prefs[Keys.PRINTER_COLOR] ?: true,
-                duplexSupported = prefs[Keys.PRINTER_DUPLEX] ?: false
+                duplexSupported = prefs[Keys.PRINTER_DUPLEX] ?: false,
+                uuid = prefs[Keys.PRINTER_UUID]
             )
         } else {
             null
@@ -131,7 +137,35 @@ class PrinterPreferencesRepository(private val context: Context) : CertificateFi
             prefs[Keys.PRINTER_MODEL] = printer.makeAndModel ?: printer.name
             prefs[Keys.PRINTER_COLOR] = printer.colorSupported
             prefs[Keys.PRINTER_DUPLEX] = printer.duplexSupported
+            val uuid = PrinterIdentity.normalizeUuid(printer.uuid)
+            if (uuid != null) prefs[Keys.PRINTER_UUID] = uuid else prefs.remove(Keys.PRINTER_UUID)
             prefs[Keys.ONBOARDING_COMPLETED] = true
+        }
+    }
+
+    /**
+     * The saved printer answered at a new address (DHCP change): keep its id, custom name and
+     * settings, only move the network location.
+     */
+    suspend fun updatePrinterLocation(found: DiscoveredPrinter) {
+        context.dadPrinterDataStore.edit { prefs ->
+            if (prefs[Keys.PRINTER_URI].isNullOrBlank()) return@edit
+            prefs[Keys.PRINTER_URI] = found.uri
+            prefs[Keys.PRINTER_HOST] = found.host
+            prefs[Keys.PRINTER_PORT] = found.port
+            prefs[Keys.PRINTER_SCHEME] = found.scheme
+            prefs[Keys.PRINTER_PATH] = found.path
+            PrinterIdentity.normalizeUuid(found.uuid)?.let { prefs[Keys.PRINTER_UUID] = it }
+        }
+    }
+
+    /** Printers saved by v1.0.x have no uuid yet: record it the first time the printer answers. */
+    suspend fun rememberPrinterUuid(printerUri: String, uuid: String?) {
+        val normalized = PrinterIdentity.normalizeUuid(uuid) ?: return
+        context.dadPrinterDataStore.edit { prefs ->
+            if (prefs[Keys.PRINTER_URI] == printerUri && prefs[Keys.PRINTER_UUID] == null) {
+                prefs[Keys.PRINTER_UUID] = normalized
+            }
         }
     }
 
@@ -156,6 +190,7 @@ class PrinterPreferencesRepository(private val context: Context) : CertificateFi
             prefs.remove(Keys.PRINTER_MODEL)
             prefs.remove(Keys.PRINTER_COLOR)
             prefs.remove(Keys.PRINTER_DUPLEX)
+            prefs.remove(Keys.PRINTER_UUID)
         }
     }
 

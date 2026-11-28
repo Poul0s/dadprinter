@@ -13,6 +13,7 @@ import de.gmuth.ipp.core.IppResponse
 import de.gmuth.ipp.core.IppStatus
 import de.gmuth.ipp.core.IppTag
 import org.junit.jupiter.api.AfterEach
+import com.dadprinter.core.model.PrinterIdentity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -51,6 +52,7 @@ class IppPrinterClientMockServerTest {
                         createAttributesGroup(IppTag.Printer).apply {
                             attribute("printer-name", IppTag.NameWithoutLanguage, "MockHP5000")
                             attribute("printer-make-and-model", IppTag.TextWithoutLanguage, "HP ENVY 5000 Mock")
+                            attribute("printer-uuid", IppTag.Uri, URI.create("urn:uuid:3C2AF5E2-1B7D-4E0B-9C1A-ACA4971D2E33"))
                             attribute("printer-state", IppTag.Enum, 3) // idle
                             attribute("printer-state-reasons", IppTag.Keyword, "spool-area-full-report")
                             attribute("printer-is-accepting-jobs", IppTag.Boolean, true)
@@ -104,6 +106,8 @@ class IppPrinterClientMockServerTest {
         // 1. Get-Printer-Attributes
         val caps = client.getCapabilities(uri)
         assertEquals("HP ENVY 5000 Mock", caps.makeAndModel)
+        // Stable identity used to find the printer again after a DHCP address change
+        assertEquals("3c2af5e2-1b7d-4e0b-9c1a-aca4971d2e33", PrinterIdentity.normalizeUuid(caps.uuid))
         assertTrue(caps.supportedFormats.contains("image/pwg-raster"))
         assertTrue(caps.supportsDuplex)
 

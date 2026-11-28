@@ -1,5 +1,6 @@
 package com.dadprinter.core.detector
 
+import com.dadprinter.core.document.CompoundFile
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.zip.ZipInputStream
@@ -24,6 +25,11 @@ enum class DetectedDocumentType(
     CSV("Tableau CSV", isRichOfficeOrText = true),
     MARKDOWN("Document Markdown", isRichOfficeOrText = true),
     PLAIN_TEXT("Fichier texte", isRichOfficeOrText = true),
+    DOC("Document Word 97-2003 (.doc)", isRichOfficeOrText = true),
+    XLS("Tableur Excel 97-2003 (.xls)", isRichOfficeOrText = true),
+    PPT("Présentation PowerPoint 97-2003 (.ppt)", isRichOfficeOrText = true),
+    PPTX("Présentation PowerPoint (.pptx)", isRichOfficeOrText = true),
+    PASSWORD_PROTECTED("Document protégé par mot de passe", isRichOfficeOrText = true),
     UNKNOWN("Format non reconnu")
 }
 
@@ -46,6 +52,10 @@ object DocumentTypeDetector {
             val zipType = detectZipContainer(file)
             if (zipType != null) return zipType
         }
+        if (isCompoundFileHeader(head) && file.length() <= MAX_COMPOUND_FILE_BYTES) {
+            val oleType = detectCompoundFile(file.readBytes())
+            if (oleType != null) return oleType
+        }
         return detectFromBytes(head, effectiveName, mimeHint)
     }
 
@@ -55,8 +65,32 @@ object DocumentTypeDetector {
             val zipType = detectZipContainer(bytes)
             if (zipType != null) return zipType
         }
+        if (isCompoundFileHeader(bytes)) {
+            val oleType = detectCompoundFile(bytes)
+            if (oleType != null) return oleType
+        }
         return detectFromBytes(bytes, fileNameHint, mimeHint)
     }
+
+    private const val MAX_COMPOUND_FILE_BYTES = 128L * 1024 * 1024
+
+    private fun isCompoundFileHeader(bytes: ByteArray): Boolean =
+        bytes.size >= 8 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte() &&
+            bytes[2] == 0x11.toByte() && bytes[3] == 0xE0.toByte() &&
+            bytes[4] == 0xA1.toByte() && bytes[5] == 0xB1.toByte() &&
+            bytes[6] == 0x1A.toByte() && bytes[7] == 0xE1.toByte()
+
+    /** Legacy Office files (and password-protected .docx/.xlsx/.pptx) are OLE2 compound files. */
+    private fun detectCompoundFile(bytes: ByteArray): DetectedDocumentType? = runCatching {
+        val names = CompoundFile.open(bytes).rootStreamNames.map { it.lowercase() }.toSet()
+        when {
+            "encryptedpackage" in names -> DetectedDocumentType.PASSWORD_PROTECTED
+            "worddocument" in names -> DetectedDocumentType.DOC
+            "workbook" in names || "book" in names -> DetectedDocumentType.XLS
+            "powerpoint document" in names -> DetectedDocumentType.PPT
+            else -> null
+        }
+    }.getOrNull()
 
     private fun detectFromBytes(bytes: ByteArray, fileNameHint: String?, mimeHint: String?): DetectedDocumentType {
         // 1. Magic bytes for binary formats (always authoritative over MIME/extension!)
@@ -145,6 +179,10 @@ object DocumentTypeDetector {
             ext == "odt" || mime.contains("opendocument.text") -> DetectedDocumentType.ODT
             ext == "xlsx" || mime.contains("spreadsheetml") -> DetectedDocumentType.XLSX
             ext == "rtf" || mime.contains("rtf") -> DetectedDocumentType.RTF
+            ext == "doc" || mime == "application/msword" -> DetectedDocumentType.DOC
+            ext == "xls" || mime == "application/vnd.ms-excel" -> DetectedDocumentType.XLS
+            ext == "ppt" || mime == "application/vnd.ms-powerpoint" -> DetectedDocumentType.PPT
+            ext == "pptx" || mime.contains("presentationml") -> DetectedDocumentType.PPTX
             else -> DetectedDocumentType.UNKNOWN
         }
     }
@@ -174,6 +212,7 @@ object DocumentTypeDetector {
             when {
                 name == "word/document.xml" -> return DetectedDocumentType.DOCX
                 name == "xl/workbook.xml" || name.startsWith("xl/worksheets/") -> return DetectedDocumentType.XLSX
+                name == "ppt/presentation.xml" || name.startsWith("ppt/slides/") -> return DetectedDocumentType.PPTX
                 name == "mimetype" -> {
                     val mimeBytes = zis.readBytes()
                     val mimeStr = String(mimeBytes, Charsets.UTF_8).trim()

@@ -13,6 +13,7 @@ import com.dadprinter.app.pipeline.PrintProgress
 import com.dadprinter.core.model.ColorMode
 import com.dadprinter.core.model.DiscoveredPrinter
 import com.dadprinter.core.model.DuplexMode
+import com.dadprinter.core.model.PrinterIdentity
 import com.dadprinter.core.model.PrintOptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +98,9 @@ class DadPrinterPrintService : PrintService() {
         val printJobId = printJob.id
         val job = serviceScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
-                val printer = targetPrinter ?: app.container.preferencesRepository.getCurrentPreferences().savedPrinter
+                // Always use the freshly saved printer for its own entry: its address may have changed
+                val saved = app.container.preferencesRepository.getCurrentPreferences().savedPrinter
+                val printer = if (targetPrinter == null || targetPrinter.id == saved?.id) saved else targetPrinter
                 if (printer == null) {
                     withContext(Dispatchers.Main) {
                         printJob.fail("Aucune imprimante configurée dans DadPrinter.")
@@ -171,7 +174,10 @@ class DadPrinterPrintService : PrintService() {
 
                 // 2. Also discover live LAN printers via HybridPrinterDiscovery
                 app.container.discovery.discoverPrinters(includeSubnetScan = false).collect { foundList ->
-                    val found = foundList.map { dp -> dp.toSavedPrinter() }
+                    // The configured printer is already listed (with its custom name): no duplicate entry
+                    val found = foundList.map { dp -> dp.toSavedPrinter() }.filterNot { sp ->
+                        saved != null && (sp.uri == saved.uri || PrinterIdentity.sameUuid(sp.uuid, saved.uuid))
+                    }
                     found.forEach { sp -> knownPrinters[sp.id] = sp }
                     if (found.isNotEmpty()) {
                         withContext(Dispatchers.Main) {
@@ -259,6 +265,7 @@ class DadPrinterPrintService : PrintService() {
         path = path,
         makeAndModel = makeAndModel ?: name,
         colorSupported = colorSupported,
-        duplexSupported = duplexSupported
+        duplexSupported = duplexSupported,
+        uuid = uuid
     )
 }

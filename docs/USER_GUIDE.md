@@ -24,7 +24,8 @@ Ce guide explique comment installer **DadPrinter** sur un téléphone Android (n
 ## 2. Comment imprimer au quotidien
 
 ### Méthode 1 — Partager comme à un contact (la plus rapide)
-1. Ouvrez un **PDF**, une **photo**, un document **Word (.docx)**, **LibreOffice (.odt)**, **Excel (.xlsx)**, **HTML**, **RTF** ou **Texte** (depuis WhatsApp, Gmail, Chrome, Fichiers…).
+1. Ouvrez un **PDF**, une **photo**, un document **Word (.docx ou ancien .doc)**, **Excel (.xlsx ou .xls)**, **PowerPoint (.pptx ou .ppt)**, **LibreOffice (.odt)**, **HTML**, **RTF** ou **Texte** (depuis WhatsApp, Gmail, Chrome, Fichiers…).
+   - Les anciens fichiers Office sont imprimés avec leur texte, leurs titres et leurs tableaux (la mise en forme fine — polices, couleurs — n'est pas reproduite). Un document protégé par mot de passe doit d'abord être enregistré en PDF.
 2. Appuyez sur **Partager**.
 3. Choisissez :
    - 🖨️ **Imprimer N&B** (icône noire — force le vrai Noir & Blanc, zéro encre couleur gaspillée)
@@ -40,6 +41,11 @@ Dans Chrome, Gmail, Galerie ou un lecteur PDF → menu `⋮` → **Imprimer** �
 - **Écran principal DadPrinter** : gros bouton bleu **Imprimer un document** ou gros bouton vert **Imprimer une photo**.
 - **Widget sur l'écran d'accueil** : appui long sur le fond d'écran → *Widgets* → ajoutez **DadPrinter — Accès rapide**.
 - **Volet Paramètres Rapides** : tirez la barre du haut → *Modifier* → ajoutez la tuile **Imprimer**.
+
+---
+
+### Si l'imprimante change d'adresse IP
+Après une coupure de courant, la box (Livebox, Freebox, Bbox…) peut donner une nouvelle adresse à l'imprimante. DadPrinter s'en rend compte tout seul : il affiche **« Recherche de l'imprimante sur le Wi-Fi… »** quelques secondes, la retrouve grâce à son identifiant unique (jamais l'imprimante d'un voisin, même du même modèle) et enregistre la nouvelle adresse. Rien à refaire.
 
 ---
 

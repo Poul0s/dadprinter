@@ -80,6 +80,7 @@ fun HomeScreen(
     var statusRefreshTick by remember { mutableIntStateOf(0) }
     var statusReport by remember { mutableStateOf<PrinterStatusReport?>(null) }
     var checkingStatus by remember { mutableStateOf(false) }
+    var searchingPrinter by remember { mutableStateOf(false) }
 
     LaunchedEffect(printer?.uri, statusRefreshTick) {
         if (printer == null) {
@@ -87,9 +88,25 @@ fun HomeScreen(
             return@LaunchedEffect
         }
         checkingStatus = true
-        statusReport = withContext(Dispatchers.IO) {
+        val report = withContext(Dispatchers.IO) {
             container.ippClient.getStatus(printer.uri)
         }
+        if (report.health == PrinterHealth.OFFLINE) {
+            // Maybe the box gave the printer a new IP address: look for it on the Wi-Fi.
+            // When found, the saved address changes and this effect restarts with the new one.
+            searchingPrinter = true
+            val moved = try {
+                container.printerRelocator.relocate(printer)
+            } finally {
+                searchingPrinter = false
+            }
+            if (moved != null && moved.uri != printer.uri) return@LaunchedEffect
+        } else if (printer.uuid == null) {
+            withContext(Dispatchers.IO) {
+                runCatching { container.ippClient.getCapabilities(printer.uri).uuid }.getOrNull()
+            }?.let { container.preferencesRepository.rememberPrinterUuid(printer.uri, it) }
+        }
+        statusReport = report
         checkingStatus = false
     }
 
@@ -137,6 +154,7 @@ fun HomeScreen(
                     printer = printer,
                     report = statusReport,
                     checking = checkingStatus,
+                    searching = searchingPrinter,
                     onRefresh = { statusRefreshTick++ },
                     onTestPage = { onPrintTestPage(printer) },
                     onChangePrinter = onOpenPrinterSetup
@@ -184,7 +202,7 @@ fun HomeScreen(
                 Column(horizontalAlignment = Alignment.Start) {
                     Text("Imprimer un document", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "PDF, Word, Excel, LibreOffice, Texte…",
+                        "PDF, Word, Excel, PowerPoint, Texte…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFDBEAFE)
                     )
@@ -273,6 +291,7 @@ private fun PrinterStatusCard(
     printer: SavedPrinter,
     report: PrinterStatusReport?,
     checking: Boolean,
+    searching: Boolean,
     onRefresh: () -> Unit,
     onTestPage: () -> Unit,
     onChangePrinter: () -> Unit
@@ -320,6 +339,7 @@ private fun PrinterStatusCard(
                     )
                     Text(
                         text = when {
+                            searching -> "Recherche de l'imprimante sur le Wi-Fi…"
                             checking -> "Vérification de l'imprimante…"
                             report != null -> report.headlineFr
                             else -> "Imprimante configurée"
@@ -389,6 +409,7 @@ private fun ActivePrintBanner(
             Text(
                 text = when (progress) {
                     PrintProgress.Connecting -> "Connexion à l'imprimante…"
+                    PrintProgress.SearchingPrinter -> "Recherche de l'imprimante sur le Wi-Fi…"
                     is PrintProgress.PreparingPages -> "Préparation page ${progress.currentPage}/${progress.totalPages}…"
                     PrintProgress.SendingToPrinter -> "Envoi de « $docName »…"
                     is PrintProgress.Success -> "Impression lancée ✅"
@@ -402,7 +423,7 @@ private fun ActivePrintBanner(
                     val ratio = if (progress.totalPages > 0) progress.currentPage.toFloat() / progress.totalPages else 0f
                     LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
                 }
-                PrintProgress.Connecting, PrintProgress.SendingToPrinter -> {
+                PrintProgress.Connecting, PrintProgress.SearchingPrinter, PrintProgress.SendingToPrinter -> {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 is PrintProgress.Success -> Text(progress.messageFr, color = Color(0xFF14532D))

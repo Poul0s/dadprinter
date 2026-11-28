@@ -38,6 +38,7 @@ class IppPrinterClient(
             printerUri = uri,
             requestedAttributes = listOf(
                 "printer-name",
+                "printer-uuid",
                 "printer-make-and-model",
                 "printer-state",
                 "printer-state-reasons",
@@ -204,7 +205,8 @@ class IppPrinterClient(
             urfTokens = urfTokens,
             acceptingJobs = acceptingJobs,
             rawState = rawState,
-            rawStateReasons = rawReasons
+            rawStateReasons = rawReasons,
+            uuid = group.getFirstString("printer-uuid")
         )
     }
 

@@ -322,7 +322,8 @@ fun PrinterSetupScreen(
                                                 printer.copy(
                                                     makeAndModel = caps.makeAndModel,
                                                     colorSupported = caps.colorSupported,
-                                                    duplexSupported = caps.supportsDuplex
+                                                    duplexSupported = caps.supportsDuplex,
+                                                    uuid = caps.uuid ?: printer.uuid
                                                 )
                                             }.getOrDefault(printer)
                                         }

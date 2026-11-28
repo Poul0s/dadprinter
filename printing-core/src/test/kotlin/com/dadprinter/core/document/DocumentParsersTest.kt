@@ -123,7 +123,7 @@ class DocumentParsersTest {
         assertEquals("Courses", heading.runs.first().text)
         val table = doc.blocks[1] as DocumentBlock.Table
         assertEquals(listOf("Produit", "Prix"), table.rows[0])
-        assertEquals(listOf("Pain", "1.30"), table.rows[1])
+        assertEquals(listOf("Pain", "1,3"), table.rows[1]) // General number format, French decimal comma
     }
 
     @Test

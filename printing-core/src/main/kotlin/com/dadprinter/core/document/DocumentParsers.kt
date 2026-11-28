@@ -29,6 +29,11 @@ object OfficeDocumentParser {
             DetectedDocumentType.CSV -> CsvParser.parse(bytes, titleFallback)
             DetectedDocumentType.MARKDOWN -> PlainTextParser.parseMarkdown(bytes, titleFallback)
             DetectedDocumentType.PLAIN_TEXT -> PlainTextParser.parsePlain(bytes, titleFallback)
+            DetectedDocumentType.DOC -> WordBinaryParser.parse(bytes, titleFallback)
+            DetectedDocumentType.XLS -> ExcelBinaryParser.parse(bytes, titleFallback)
+            DetectedDocumentType.PPT -> PowerPointBinaryParser.parse(bytes, titleFallback)
+            DetectedDocumentType.PPTX -> PptxParser.parse(bytes, titleFallback)
+            DetectedDocumentType.PASSWORD_PROTECTED -> throw PasswordProtectedDocumentException()
             else -> RichDocument(
                 title = titleFallback,
                 blocks = listOf(
@@ -41,7 +46,7 @@ object OfficeDocumentParser {
     }
 }
 
-private fun newSafeXmlBuilder(): javax.xml.parsers.DocumentBuilder {
+internal fun newSafeXmlBuilder(): javax.xml.parsers.DocumentBuilder {
     val factory = DocumentBuilderFactory.newInstance().apply {
         isNamespaceAware = true
         runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
@@ -51,15 +56,31 @@ private fun newSafeXmlBuilder(): javax.xml.parsers.DocumentBuilder {
     return factory.newDocumentBuilder()
 }
 
-private fun readZipEntries(bytes: ByteArray, maxEntryBytes: Int = 15 * 1024 * 1024): Map<String, ByteArray> {
+internal fun readZipEntries(
+    bytes: ByteArray,
+    maxEntryBytes: Int = 15 * 1024 * 1024,
+    maxTotalBytes: Long = 150L * 1024 * 1024
+): Map<String, ByteArray> {
     val entries = linkedMapOf<String, ByteArray>()
+    var total = 0L
+    val chunk = ByteArray(64 * 1024)
     ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
         while (true) {
             val entry = zis.nextEntry ?: break
             if (!entry.isDirectory) {
-                val data = zis.readBytes()
-                if (data.size <= maxEntryBytes) {
-                    entries[entry.name] = data
+                // Bounded read: an oversized entry (big video, zip bomb) is skipped, never fully inflated
+                val out = java.io.ByteArrayOutputStream()
+                var tooBig = false
+                while (true) {
+                    val n = zis.read(chunk)
+                    if (n < 0) break
+                    if (out.size() + n > maxEntryBytes) { tooBig = true; break }
+                    out.write(chunk, 0, n)
+                }
+                if (!tooBig) {
+                    total += out.size()
+                    check(total <= maxTotalBytes) { "Archive too large once uncompressed" }
+                    entries[entry.name] = out.toByteArray()
                 }
             }
             zis.closeEntry()
@@ -465,6 +486,7 @@ object XlsxParser {
         val entries = readZipEntries(bytes)
         val sharedStrings = parseSharedStrings(entries["xl/sharedStrings.xml"])
         val sheetNames = parseSheetNames(entries["xl/workbook.xml"])
+        val styles = parseNumberStyles(entries["xl/styles.xml"], entries["xl/workbook.xml"])
 
         val sheetEntries = entries.entries
             .filter { it.key.startsWith("xl/worksheets/sheet") && it.key.endsWith(".xml") }
@@ -474,7 +496,7 @@ object XlsxParser {
 
         val blocks = mutableListOf<DocumentBlock>()
         sheetEntries.forEachIndexed { idx, (_, sheetBytes) ->
-            val rows = parseWorksheet(sheetBytes, sharedStrings)
+            val rows = parseWorksheet(sheetBytes, sharedStrings, styles)
             if (rows.isNotEmpty()) {
                 if (blocks.isNotEmpty()) blocks.add(DocumentBlock.PageBreak)
                 val sheetTitle = sheetNames.getOrNull(idx) ?: "Feuille ${idx + 1}"
@@ -518,7 +540,44 @@ object XlsxParser {
         return names
     }
 
-    private fun parseWorksheet(sheetBytes: ByteArray, sharedStrings: List<String>): List<List<String>> {
+    /** Number format of each cell style (cellXfs index), so dates/percentages print like on screen. */
+    private class NumberStyles(val xfFormatIds: List<Int>, val customFormats: Map<Int, String>, val date1904: Boolean) {
+        fun format(raw: String, styleIndex: Int?): String {
+            val value = raw.toDoubleOrNull() ?: return raw
+            val fmtId = styleIndex?.let { xfFormatIds.getOrNull(it) } ?: 0
+            return SpreadsheetFormat.format(value, SpreadsheetFormat.formatCode(fmtId, customFormats), date1904)
+        }
+    }
+
+    private fun parseNumberStyles(stylesXml: ByteArray?, workbookXml: ByteArray?): NumberStyles {
+        val xfIds = mutableListOf<Int>()
+        val custom = mutableMapOf<Int, String>()
+        runCatching {
+            val doc = newSafeXmlBuilder().parse(ByteArrayInputStream(stylesXml ?: return@runCatching))
+            findFirstByLocalName(doc.documentElement, "numFmts")?.let { numFmts ->
+                val list = numFmts.childNodes
+                for (i in 0 until list.length) {
+                    val el = list.item(i) as? Element ?: continue
+                    val id = el.getAttribute("numFmtId").toIntOrNull() ?: continue
+                    custom[id] = el.getAttribute("formatCode")
+                }
+            }
+            findFirstByLocalName(doc.documentElement, "cellXfs")?.let { cellXfs ->
+                val list = cellXfs.childNodes
+                for (i in 0 until list.length) {
+                    val el = list.item(i) as? Element ?: continue
+                    if (el.localName == "xf") xfIds.add(el.getAttribute("numFmtId").toIntOrNull() ?: 0)
+                }
+            }
+        }
+        val date1904 = runCatching {
+            val doc = newSafeXmlBuilder().parse(ByteArrayInputStream(workbookXml ?: return@runCatching false))
+            findFirstByLocalName(doc.documentElement, "workbookPr")?.getAttribute("date1904") in setOf("1", "true")
+        }.getOrDefault(false)
+        return NumberStyles(xfIds, custom, date1904)
+    }
+
+    private fun parseWorksheet(sheetBytes: ByteArray, sharedStrings: List<String>, styles: NumberStyles): List<List<String>> {
         val doc = newSafeXmlBuilder().parse(ByteArrayInputStream(sheetBytes))
         val sheetData = findFirstByLocalName(doc.documentElement, "sheetData") ?: return emptyList()
         val rawRows = mutableListOf<Map<Int, String>>()
@@ -546,7 +605,9 @@ object XlsxParser {
                     }
                     "inlineStr" -> findDirectChild(cn, "is")?.textContent ?: ""
                     "b" -> if (findDirectChild(cn, "v")?.textContent?.trim() == "1") "VRAI" else "FAUX"
-                    else -> findDirectChild(cn, "v")?.textContent?.trim() ?: ""
+                    "str", "e" -> findDirectChild(cn, "v")?.textContent?.trim() ?: ""
+                    else -> findDirectChild(cn, "v")?.textContent?.trim()
+                        ?.let { styles.format(it, cn.getAttribute("s").toIntOrNull()) } ?: ""
                 }
                 if (valueText.isNotEmpty()) {
                     rowMap[colIndex] = valueText
@@ -1035,7 +1096,7 @@ object PlainTextParser {
     }
 }
 
-private fun findFirstByLocalName(root: Element, localName: String): Element? {
+internal fun findFirstByLocalName(root: Element, localName: String): Element? {
     if (root.localName == localName) return root
     val list = root.getElementsByTagName("*")
     for (i in 0 until list.length) {
@@ -1045,7 +1106,7 @@ private fun findFirstByLocalName(root: Element, localName: String): Element? {
     return null
 }
 
-private fun findDirectChild(parent: Element, localName: String): Element? {
+internal fun findDirectChild(parent: Element, localName: String): Element? {
     val children = parent.childNodes
     for (i in 0 until children.length) {
         val n = children.item(i)

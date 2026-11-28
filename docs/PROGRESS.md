@@ -92,6 +92,20 @@ Bugs constatés sur la `v1.0.0`, corrigés et revérifiés :
 - **Recto-verso** : transformation du verso indépendante du bord (miroir pour `manual-tumble`) → règles CUPS bord long / bord court ; octet duplex URF aligné sur CUPS (1/2/3).
 - Recherche sans fin → message « Aucune imprimante trouvée » + saisie IP après 25 s ; messages d'erreur sans texte technique ; URI IPv6 entre crochets.
 
+### 28/11/2026 — `v1.1.0` (`versionCode = 3`) : anciens formats Office + imprimante retrouvée après changement d'IP
+- **Nouveaux formats** (parseurs purs Kotlin, sans dépendance, APK 2,4 Mo) :
+  - `CompoundFile` : lecteur OLE2/CFB (FAT, DIFAT, mini-flux) commun aux formats 97-2003.
+  - `.doc` (Word 97-2003) : table des morceaux CLX (texte 8 bits cp1252 / UTF-16), champs (résultat seulement), propriétés de paragraphe PAPX → tableaux exacts (lignes via `fTtp`, cellules vides conservées), titres (styles 1-9), listes, sauts de page.
+  - `.xls` (Excel 97-2003, BIFF8) : feuilles visibles, table de chaînes partagée découpée en `CONTINUE`, `RK`/`MULRK`, résultats de formules, booléens/erreurs.
+  - `.pptx` et `.ppt` : une page par diapositive (titre, puces, zones de texte, tableaux, images `.pptx`) ; `.ppt` suit la chaîne d'édition courante (persist directory) pour ne jamais imprimer de texte supprimé.
+  - Valeurs de tableur « à la française » partagées `.xls`/`.xlsx` : `28/11/2026`, `12,5 %`, `1 290,75 €` (avant : numéro de série brut `46354`).
+  - Documents protégés par mot de passe (`.doc`/`.xls`/`.ppt` et Office chiffré) → message clair ; lecture ZIP bornée (anti « zip bomb »).
+  - Tests : fichiers réels générés par LibreOffice (`src/test/resources/fixtures`), 34 tests JVM verts ; impression réelle des 4 formats sur émulateur Android 15 et redroid Android 11 (rasters décodés et vérifiés).
+- **Imprimante retrouvée automatiquement** (`PrinterRelocator`) :
+  - Identité stable `printer-uuid` (IPP) / TXT `UUID` (mDNS) enregistrée avec l'imprimante ; les imprimantes configurées en v1.0.x l'apprennent au premier contact.
+  - Si l'adresse ne répond plus : recherche mDNS + scan du sous-réseau (25 s max) à l'impression (« Recherche de l'imprimante sur le Wi-Fi… ») et à l'ouverture de l'app, puis mise à jour de l'adresse (id, nom et réglages conservés).
+  - Banc Docker (redroid + imprimantes virtuelles changeant d'IP) : 1) mise à jour v1.0.1 → v1.1.0 puis IP `.20` → `.37` : retrouvée à l'ouverture (par modèle, sans UUID) ; 2) IP → `.41:8632` annoncée uniquement en mDNS : retrouvée pendant l'impression, page reçue ; 3) imprimante éteinte + imprimante « voisine » du même modèle : **refusée** (UUID différent), message « Imprimante introuvable ».
+
 ---
 
 ## Prochaines étapes (v1.1 / Ajustements après test sur Redmi & HP)

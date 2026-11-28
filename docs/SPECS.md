@@ -69,8 +69,10 @@ La détection du type ne se fie jamais uniquement à l'extension ou au MIME type
 | **PDF** | `.pdf` | Natif (`android.graphics.pdf.PdfRenderer` → raster 300 DPI, ou envoi PDF natif selon imprimante) |
 | **Images / Photos** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.bmp`, `.heic` | Décodage natif avec orientation EXIF + ajustement propre dans les marges A4 (1 photo par page en partage multiple) |
 | **Microsoft Word** | `.docx` (OOXML) | Parseur pur Kotlin (`word/document.xml`, styles, gras/italique/souligné, titres, listes, tableaux, images embarquées, sauts de page) → PDF A4 vectoriel → pipeline d'impression |
+| **Word 97-2003** | `.doc` (binaire OLE2) | Lecteur CFB + table des morceaux (CLX) + propriétés de paragraphe (PAPX) : texte, titres (styles 1-9), listes, tableaux, sauts de page, champs (résultat seulement) ; sans mise en forme des caractères |
 | **LibreOffice / OpenDocument** | `.odt` (ODF) | Parseur pur Kotlin (`content.xml`, titres, styles, listes, tableaux, images) → PDF A4 |
-| **Tableurs Excel** | `.xlsx` (OOXML) | Parseur pur Kotlin (`sharedStrings.xml` + feuilles `sheet*.xml`) → tableaux formatés A4 |
+| **Tableurs Excel** | `.xlsx` (OOXML), `.xls` (BIFF8 97-2003) | Parseurs purs Kotlin (feuilles visibles, chaînes partagées, résultats de formules) ; nombres affichés « à la française » : dates `28/11/2026`, `12,5 %`, `1 290,75 €` → tableaux A4, une feuille par page |
+| **PowerPoint** | `.pptx` (OOXML), `.ppt` (97-2003) | Une page par diapositive : titre, puces, zones de texte, tableaux, images (`.pptx`) ; pour `.ppt`, chaîne d'édition courante (persist directory) pour ne jamais imprimer de texte supprimé |
 | **Texte & Web** | `.txt`, `.csv`, `.md`, `.html`, `.htm`, `.rtf` | Parseurs dédiés (mise en forme RTF/HTML, tableaux CSV, titres/listes Markdown, texte brut) → PDF A4 |
 
 ---
@@ -85,6 +87,7 @@ HP (ENVY, DeskJet, OfficeJet, Smart Tank, LaserJet), Canon (PIXMA, MAXIFY, i-SEN
 2. **`NsdManager`** natif Android en parallèle.
 3. **Scan rapide du sous-réseau local** (ports TCP 631 / 9100) en secours quand la box ou un répéteur Wi-Fi bloque le multicast mDNS.
 4. **Saisie manuelle d'adresse IP** (section *Avancé*).
+5. **Relocalisation automatique** : l'imprimante configurée est identifiée par son `printer-uuid` (TXT mDNS `UUID`). Si elle ne répond plus à son adresse (bail DHCP changé), DadPrinter la recherche (mDNS + scan du sous-réseau, 25 s max) à l'impression et à l'ouverture de l'app, puis met à jour l'adresse enregistrée. Une autre imprimante du même modèle n'est jamais choisie.
 
 ### Moteur d'impression IPP / IPPS & Formats
 - **Protocole** : IPP 1.1 / 2.0 et IPPS (TLS avec mémorisation d'empreinte **TOFU** pour les certificats auto-signés HP).

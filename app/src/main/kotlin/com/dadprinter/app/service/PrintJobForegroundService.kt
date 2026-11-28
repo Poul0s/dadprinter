@@ -163,6 +163,11 @@ class PrintJobForegroundService : Service() {
                 "Connexion à $printerName…",
                 indeterminate = true, 0, 100
             )
+            PrintProgress.SearchingPrinter -> buildProgressNotification(
+                "Impression : $docName",
+                "Recherche de $printerName sur le Wi-Fi…",
+                indeterminate = true, 0, 100
+            )
             is PrintProgress.PreparingPages -> buildProgressNotification(
                 "Préparation : $docName",
                 "Page ${progress.currentPage} sur ${progress.totalPages}…",

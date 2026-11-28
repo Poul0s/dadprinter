@@ -59,7 +59,10 @@ class HybridPrinterDiscovery(
                 (printer.scheme == "ipps" && existing.scheme != "ipps") ||
                 (existing.makeAndModel.isNullOrBlank() && !printer.makeAndModel.isNullOrBlank())
             ) {
-                discovered[key] = printer
+                discovered[key] = if (printer.uuid == null && existing?.uuid != null) printer.copy(uuid = existing.uuid) else printer
+                emitSnapshot()
+            } else if (existing.uuid == null && printer.uuid != null) {
+                discovered[key] = existing.copy(uuid = printer.uuid)
                 emitSnapshot()
             }
         }
@@ -121,7 +124,8 @@ class HybridPrinterDiscovery(
                                     makeAndModel = ty,
                                     colorSupported = color,
                                     duplexSupported = duplex,
-                                    discoverySource = DiscoverySource.JMDNS
+                                    discoverySource = DiscoverySource.JMDNS,
+                                    uuid = info.getPropertyString("UUID")?.takeIf { it.isNotBlank() }
                                 )
                             )
                         }
@@ -176,7 +180,8 @@ class HybridPrinterDiscovery(
                                     makeAndModel = ty,
                                     colorSupported = color,
                                     duplexSupported = duplex,
-                                    discoverySource = DiscoverySource.NSD
+                                    discoverySource = DiscoverySource.NSD,
+                                    uuid = attrs["UUID"]?.let { String(it, Charsets.UTF_8) }?.takeIf { it.isNotBlank() }
                                 )
                             )
                         }
@@ -252,7 +257,8 @@ class HybridPrinterDiscovery(
                     makeAndModel = caps.makeAndModel,
                     colorSupported = caps.colorSupported,
                     duplexSupported = caps.supportsDuplex,
-                    discoverySource = DiscoverySource.MANUAL_IP
+                    discoverySource = DiscoverySource.MANUAL_IP,
+                    uuid = caps.uuid
                 )
             }.getOrNull()
         }
@@ -287,7 +293,8 @@ class HybridPrinterDiscovery(
                         makeAndModel = caps.makeAndModel,
                         colorSupported = caps.colorSupported,
                         duplexSupported = caps.supportsDuplex,
-                        discoverySource = source
+                        discoverySource = source,
+                        uuid = caps.uuid
                     )
                 }
             }

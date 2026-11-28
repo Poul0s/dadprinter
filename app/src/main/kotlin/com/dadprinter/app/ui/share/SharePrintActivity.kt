@@ -676,6 +676,19 @@ private fun PrintProgressCard(
                 CircularProgressIndicator(modifier = Modifier.size(44.dp))
                 Text("Connexion à $printerName…", style = MaterialTheme.typography.titleMedium)
             }
+            PrintProgress.SearchingPrinter -> {
+                CircularProgressIndicator(modifier = Modifier.size(44.dp))
+                Text(
+                    "Recherche de « $printerName » sur le Wi-Fi…",
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    "Elle a peut-être changé d'adresse. Patientez quelques secondes.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+            }
             is PrintProgress.PreparingPages -> {
                 CircularProgressIndicator(modifier = Modifier.size(44.dp))
                 Text(

@@ -9,7 +9,8 @@ Application Android d'impression **ultra-simple, sans publicité, sans abonnemen
 - **Partage façon « Contact »** : deux cibles directes **Imprimer — Noir & Blanc** et **Imprimer — Couleur** (Direct Share + double `activity-alias` garanti sur Redmi/MIUI/HyperOS).
 - **Menu « Imprimer » natif Android** (`PrintService`) depuis Chrome, Gmail, PDF, Galerie, etc.
 - **Accès partout** : écran d'accueil ultra-simple, *Ouvrir avec*, Widget écran d'accueil, Tuile Paramètres Rapides.
-- **Multi-formats** : PDF, Photos/Images (JPEG, PNG, WebP, HEIC…), Word (`.docx`), LibreOffice (`.odt`), Excel (`.xlsx`), `.rtf`, `.html`, `.txt`, `.csv`, `.md`.
+- **Multi-formats** : PDF, Photos/Images (JPEG, PNG, WebP, HEIC…), Word (`.docx` et ancien `.doc`), Excel (`.xlsx` et ancien `.xls`), PowerPoint (`.pptx` et ancien `.ppt`), LibreOffice (`.odt`), `.rtf`, `.html`, `.txt`, `.csv`, `.md`.
+- **Imprimante retrouvée automatiquement** si la box lui donne une nouvelle adresse IP (identifiant unique `printer-uuid`, recherche Wi-Fi mDNS + réseau local).
 - **Compatibilité imprimantes HP & grand public** : IPP/IPPS avec encodage natif **PWG Raster**, **URF (AirPrint)**, **PCLm** et **PDF**, format **A4 par défaut** et gestion automatique du recto-verso.
 - **Choix du mode au partage** : confirmation sécurisée (aperçu + copies + bouton IMPRIMER) **ou** impression immédiate 1-clic (avec annulation 3 s), réglable par un interrupteur dans les Paramètres.
 

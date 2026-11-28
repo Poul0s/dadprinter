@@ -77,8 +77,30 @@ data class DiscoveredPrinter(
     val makeAndModel: String? = null,
     val colorSupported: Boolean = true,
     val duplexSupported: Boolean = false,
-    val discoverySource: DiscoverySource = DiscoverySource.JMDNS
+    val discoverySource: DiscoverySource = DiscoverySource.JMDNS,
+    /** Stable identity (IPP printer-uuid / mDNS TXT "UUID"): survives IP address changes. */
+    val uuid: String? = null
 )
+
+/** Recognises the same physical printer after the home router gave it a new IP address. */
+object PrinterIdentity {
+    /** "urn:uuid:3C2AF5E2-..." and "3c2af5e2-..." both become "3c2af5e2-...". */
+    fun normalizeUuid(raw: String?): String? =
+        raw?.trim()?.lowercase()?.removePrefix("urn:uuid:")?.takeIf { it.length >= 8 }
+
+    fun sameUuid(a: String?, b: String?): Boolean {
+        val na = normalizeUuid(a) ?: return false
+        return na == normalizeUuid(b)
+    }
+
+    /**
+     * For a printer saved before UUIDs were recorded: same advertised service name (HP adds its MAC
+     * suffix, e.g. "HP ENVY 6000 series [ACA497]"), otherwise same make and model.
+     */
+    fun legacyMatch(savedName: String, savedModel: String, candidate: DiscoveredPrinter): Boolean =
+        (savedName.isNotBlank() && savedName.equals(candidate.name, ignoreCase = true)) ||
+            (savedModel.isNotBlank() && savedModel.equals(candidate.makeAndModel, ignoreCase = true))
+}
 
 data class PrinterCapabilities(
     val printerUri: String,
@@ -98,7 +120,8 @@ data class PrinterCapabilities(
     val urfTokens: List<String> = emptyList(),
     val acceptingJobs: Boolean = true,
     val rawState: String = "idle",
-    val rawStateReasons: List<String> = emptyList()
+    val rawStateReasons: List<String> = emptyList(),
+    val uuid: String? = null
 ) {
     val supportsDuplex: Boolean
         get() = supportedSides.any { it.startsWith("two-sided") }

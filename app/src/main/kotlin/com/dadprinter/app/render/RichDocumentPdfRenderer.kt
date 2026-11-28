@@ -141,8 +141,16 @@ object RichDocumentPdfRenderer {
                     }
 
                     is DocumentBlock.EmbeddedImage -> {
+                        // Downsample big photos (slides, Word pictures): ~2000 px is plenty for half an A4 page
                         val bmp = runCatching {
-                            BitmapFactory.decodeByteArray(block.bytes, 0, block.bytes.size)
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            BitmapFactory.decodeByteArray(block.bytes, 0, block.bytes.size, bounds)
+                            var sample = 1
+                            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2000) sample *= 2
+                            BitmapFactory.decodeByteArray(
+                                block.bytes, 0, block.bytes.size,
+                                BitmapFactory.Options().apply { inSampleSize = sample }
+                            )
                         }.getOrNull()
                         if (bmp != null) {
                             try {

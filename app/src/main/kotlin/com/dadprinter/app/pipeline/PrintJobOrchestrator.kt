@@ -5,6 +5,7 @@ import android.util.Log
 import com.dadprinter.app.data.PrintHistoryEntry
 import com.dadprinter.app.data.PrinterPreferencesRepository
 import com.dadprinter.app.data.SavedPrinter
+import com.dadprinter.app.discovery.PrinterRelocator
 import com.dadprinter.app.render.DocumentRenderEngine
 import com.dadprinter.app.render.PreparedPrintDocument
 import com.dadprinter.core.detector.DetectedDocumentType
@@ -39,6 +40,8 @@ import java.util.UUID
 
 sealed interface PrintProgress {
     data object Connecting : PrintProgress
+    /** The printer did not answer at its saved address: looking for it on the Wi-Fi (new IP?) */
+    data object SearchingPrinter : PrintProgress
     data class PreparingPages(val currentPage: Int, val totalPages: Int) : PrintProgress
     data object SendingToPrinter : PrintProgress
     data class Success(val result: PrintJobResult, val messageFr: String) : PrintProgress
@@ -55,7 +58,8 @@ class PrintJobOrchestrator(
     private val context: Context,
     private val ippClient: IppPrinterClient,
     private val renderEngine: DocumentRenderEngine,
-    private val preferencesRepository: PrinterPreferencesRepository
+    private val preferencesRepository: PrinterPreferencesRepository,
+    private val printerRelocator: PrinterRelocator
 ) {
 
     private val spoolDir: File
@@ -75,8 +79,20 @@ class PrintJobOrchestrator(
 
         onProgress(PrintProgress.Connecting)
 
-        // 1. Fetch fresh capabilities (fallback to sensible HP/Mopria defaults if offline check times out briefly)
-        val capabilities = runCatching { ippClient.getCapabilities(printer.uri) }.getOrElse { error ->
+        // 1. Fetch fresh capabilities. If the saved printer does not answer, the box may have given it a
+        //    new IP address: look for it on the Wi-Fi (by printer-uuid) and continue at its new address.
+        val isSavedPrinter = preferencesRepository.getCurrentPreferences().savedPrinter?.uri == printer.uri
+        var target = printer
+        val capabilities = runCatching { ippClient.getCapabilities(printer.uri) }.recoverCatching { error ->
+            if (!isSavedPrinter) throw error
+            checkCancelled()
+            onProgress(PrintProgress.SearchingPrinter)
+            val moved = printerRelocator.relocate(printer) ?: throw error
+            checkCancelled()
+            onProgress(PrintProgress.Connecting)
+            ippClient.getCapabilities(moved.uri).also { target = moved }
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
             val failure = PrintProgress.Failure(
                 headlineFr = "Imprimante introuvable",
                 // Technical details go to logcat, never in front of the user
@@ -88,6 +104,9 @@ class PrintJobOrchestrator(
             return@withContext failure
         }
         checkCancelled()
+        if (isSavedPrinter && target.uuid == null) {
+            runCatching { preferencesRepository.rememberPrinterUuid(target.uri, capabilities.uuid) }
+        }
 
         // 2. Negotiate optimal format, DPI, color mode and duplex back-side transform
         val sourceIsNativePdf = prepared.detectedType == DetectedDocumentType.PDF && prepared.pdfFile != null
@@ -180,7 +199,7 @@ class PrintJobOrchestrator(
             checkCancelled()
             onProgress(PrintProgress.SendingToPrinter)
             val result = sendWithWakeRetry(
-                printerUri = printer.uri,
+                printerUri = target.uri,
                 payloadFile = payloadFile,
                 format = plan.format,
                 options = effectiveOptions,
