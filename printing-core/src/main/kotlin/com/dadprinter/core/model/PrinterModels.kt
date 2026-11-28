@@ -17,6 +17,24 @@ enum class BackSideTransform(val ippKeyword: String) {
     FLIPPED("flipped"),
     MANUAL_TUMBLE("manual-tumble");
 
+    /**
+     * Pixel flips the client must apply to back-side (even) pages for the given duplex mode,
+     * following CUPS `cupsRasterInitPWGHeader()`: the correct transform depends on whether the
+     * sheet is turned on its long edge or its short edge (tumble).
+     *
+     * @return `crossFeed` (horizontal mirror) to `feed` (vertical flip); both = 180° rotation.
+     */
+    fun backSideFlips(duplexMode: DuplexMode): Pair<Boolean, Boolean> {
+        if (duplexMode == DuplexMode.ONE_SIDED) return false to false
+        val tumble = duplexMode == DuplexMode.TWO_SIDED_SHORT_EDGE
+        return when (this) {
+            NORMAL -> false to false
+            FLIPPED -> if (tumble) true to false else false to true
+            MANUAL_TUMBLE -> if (tumble) true to true else false to false
+            ROTATED -> if (tumble) false to false else true to true
+        }
+    }
+
     companion object {
         fun fromIppKeyword(keyword: String?): BackSideTransform = when (keyword?.lowercase()) {
             "rotated" -> ROTATED

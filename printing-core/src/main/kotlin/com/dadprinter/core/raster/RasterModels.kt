@@ -2,6 +2,7 @@ package com.dadprinter.core.raster
 
 import com.dadprinter.core.model.BackSideTransform
 import com.dadprinter.core.model.ColorMode
+import com.dadprinter.core.model.DuplexMode
 
 /**
  * Uncompressed pixel raster for a single print page.
@@ -29,46 +30,41 @@ data class RasterPage(
     }
 
     /**
-     * Transforms back-side pages for printers whose duplex engine rotates or flips the back of sheets
+     * Transforms a back-side page for printers whose duplex engine rotates or flips the back of sheets
      * (e.g. HP ENVY 5000 series reports pwg-raster-document-sheet-back = rotated).
+     * The pixel operation depends on long-edge vs short-edge duplex, see [BackSideTransform.backSideFlips].
      */
-    fun applyBackSideTransform(transform: BackSideTransform): RasterPage {
-        if (transform == BackSideTransform.NORMAL) return this
+    fun applyBackSideTransform(
+        transform: BackSideTransform,
+        duplexMode: DuplexMode = DuplexMode.TWO_SIDED_LONG_EDGE
+    ): RasterPage {
+        val (crossFeed, feed) = transform.backSideFlips(duplexMode)
+        return applyFlips(crossFeed, feed)
+    }
+
+    /**
+     * Returns a copy mirrored horizontally ([crossFeed]) and/or flipped vertically ([feed]).
+     * Both together is a 180° rotation. Returns `this` when no flip is needed.
+     */
+    fun applyFlips(crossFeed: Boolean, feed: Boolean): RasterPage {
+        if (!crossFeed && !feed) return this
         val bpp = bytesPerPixel
+        val rowBytes = bytesPerLine
         val out = ByteArray(pixels.size)
-        when (transform) {
-            BackSideTransform.ROTATED -> {
-                // Rotate 180 degrees: (x, y) -> (width - 1 - x, height - 1 - y)
-                val totalPixels = width * height
-                for (i in 0 until totalPixels) {
-                    val srcOffset = i * bpp
-                    val dstOffset = (totalPixels - 1 - i) * bpp
+        for (y in 0 until height) {
+            val srcRow = y * rowBytes
+            val dstRow = (if (feed) height - 1 - y else y) * rowBytes
+            if (!crossFeed) {
+                System.arraycopy(pixels, srcRow, out, dstRow, rowBytes)
+            } else {
+                for (x in 0 until width) {
+                    val src = srcRow + x * bpp
+                    val dst = dstRow + (width - 1 - x) * bpp
                     for (c in 0 until bpp) {
-                        out[dstOffset + c] = pixels[srcOffset + c]
+                        out[dst + c] = pixels[src + c]
                     }
                 }
             }
-            BackSideTransform.FLIPPED -> {
-                // Flip vertically (top <-> bottom)
-                val rowBytes = bytesPerLine
-                for (y in 0 until height) {
-                    System.arraycopy(pixels, y * rowBytes, out, (height - 1 - y) * rowBytes, rowBytes)
-                }
-            }
-            BackSideTransform.MANUAL_TUMBLE -> {
-                // Mirror horizontally (left <-> right)
-                for (y in 0 until height) {
-                    val rowStart = y * bytesPerLine
-                    for (x in 0 until width) {
-                        val src = rowStart + x * bpp
-                        val dst = rowStart + (width - 1 - x) * bpp
-                        for (c in 0 until bpp) {
-                            out[dst + c] = pixels[src + c]
-                        }
-                    }
-                }
-            }
-            BackSideTransform.NORMAL -> Unit
         }
         return copy(pixels = out)
     }
@@ -108,9 +104,47 @@ data class RasterPage(
             }
             val bpp = if (colorMode == ColorMode.MONOCHROME) 1 else 3
             val out = ByteArray(width * height * bpp)
+            convertArgbInto(argb, argb.size, colorMode, out, 0)
+            return RasterPage(width, height, dpi, colorMode, out)
+        }
 
+        /**
+         * Builds a page band by band: [readRows] fills an ARGB buffer with `rowCount` rows starting at
+         * `startRow` (e.g. `Bitmap.getPixels`). Peak heap is the output raster plus one small band,
+         * instead of an extra full-page IntArray (139 MB for A4 at 600 dpi).
+         */
+        fun fromArgbRows(
+            width: Int,
+            height: Int,
+            dpi: Int,
+            colorMode: ColorMode,
+            rowsPerBand: Int = 64,
+            readRows: (startRow: Int, rowCount: Int, argbOut: IntArray) -> Unit
+        ): RasterPage {
+            require(width > 0 && height > 0) { "Raster dimensions must be positive: ${width}x${height}" }
+            val bpp = if (colorMode == ColorMode.MONOCHROME) 1 else 3
+            val out = ByteArray(width * height * bpp)
+            val band = rowsPerBand.coerceIn(1, height)
+            val buffer = IntArray(width * band)
+            var row = 0
+            while (row < height) {
+                val count = minOf(band, height - row)
+                readRows(row, count, buffer)
+                convertArgbInto(buffer, width * count, colorMode, out, row * width * bpp)
+                row += count
+            }
+            return RasterPage(width, height, dpi, colorMode, out)
+        }
+
+        private fun convertArgbInto(
+            argb: IntArray,
+            pixelCount: Int,
+            colorMode: ColorMode,
+            out: ByteArray,
+            outOffset: Int
+        ) {
             if (colorMode == ColorMode.MONOCHROME) {
-                for (i in argb.indices) {
+                for (i in 0 until pixelCount) {
                     val pixel = argb[i]
                     val a = (pixel ushr 24) and 0xFF
                     var r = (pixel ushr 16) and 0xFF
@@ -124,11 +158,11 @@ data class RasterPage(
                     }
                     // ITU-R BT.709 integer luminance
                     val gray = ((2126 * r + 7152 * g + 722 * b + 5000) / 10000).coerceIn(0, 255)
-                    out[i] = gray.toByte()
+                    out[outOffset + i] = gray.toByte()
                 }
             } else {
-                var dst = 0
-                for (i in argb.indices) {
+                var dst = outOffset
+                for (i in 0 until pixelCount) {
                     val pixel = argb[i]
                     val a = (pixel ushr 24) and 0xFF
                     var r = (pixel ushr 16) and 0xFF
@@ -145,7 +179,6 @@ data class RasterPage(
                     out[dst++] = b.toByte()
                 }
             }
-            return RasterPage(width, height, dpi, colorMode, out)
         }
     }
 }

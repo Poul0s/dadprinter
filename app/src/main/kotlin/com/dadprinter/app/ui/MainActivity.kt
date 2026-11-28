@@ -95,6 +95,12 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val activeRoute = route ?: if (currentPrefs.savedPrinter == null) MainRoute.SETUP else MainRoute.HOME
 
+                    // First launch: pin the SETUP route, otherwise saving the printer would instantly
+                    // switch to HOME and skip the "Imprimante prête !" step (test page + print-menu tip).
+                    LaunchedEffect(Unit) {
+                        if (route == null && currentPrefs.savedPrinter == null) route = MainRoute.SETUP
+                    }
+
                     // Handle deep-link actions from Glance Widget & Quick Settings Tile
                     LaunchedEffect(pendingAction, currentPrefs.savedPrinter) {
                         val action = pendingAction

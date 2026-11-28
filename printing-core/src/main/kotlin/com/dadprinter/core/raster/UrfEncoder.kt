@@ -55,16 +55,18 @@ object UrfEncoder {
         out.write(fileHeader.array())
 
         val isDuplex = duplexMode != DuplexMode.ONE_SIDED
+        // Same values as CUPS' Apple raster writer: 1 = simplex, 2 = short edge (tumble), 3 = long edge
         val duplexByte: Byte = when (duplexMode) {
-            DuplexMode.ONE_SIDED -> 0
-            DuplexMode.TWO_SIDED_LONG_EDGE -> 1
+            DuplexMode.ONE_SIDED -> 1
             DuplexMode.TWO_SIDED_SHORT_EDGE -> 2
+            DuplexMode.TWO_SIDED_LONG_EDGE -> 3
         }
+        val (backCrossFeed, backFeed) = backSideTransform.backSideFlips(duplexMode)
 
         for (index in 0 until pageCount) {
             val rawPage = pageProvider(index)
             val isBackSide = isDuplex && (index % 2 == 1)
-            val page = if (isBackSide) rawPage.applyBackSideTransform(backSideTransform) else rawPage
+            val page = if (isBackSide) rawPage.applyFlips(backCrossFeed, backFeed) else rawPage
 
             val pageHeader = ByteBuffer.allocate(PAGE_HEADER_SIZE).order(ByteOrder.BIG_ENDIAN)
             pageHeader.put(0, (page.bytesPerPixel * 8).toByte()) // bitsPerPixel (8 or 24)

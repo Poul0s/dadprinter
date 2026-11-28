@@ -55,6 +55,7 @@ import com.dadprinter.app.ui.theme.DadColors
 import com.dadprinter.app.util.OemCompatHelper
 import com.dadprinter.core.model.DiscoveredPrinter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -83,6 +84,12 @@ fun PrinterSetupScreen(
     LaunchedEffect(scanGeneration) {
         isScanning = true
         discoveredPrinters = emptyList()
+        // Discovery keeps listening, but the "searching" state must end so the user gets guidance
+        launch {
+            delay(25_000L)
+            isScanning = false
+            if (discoveredPrinters.isEmpty()) showManualIp = true
+        }
         container.discovery.discoverPrinters(includeSubnetScan = true).collect { list ->
             discoveredPrinters = list
         }
@@ -251,7 +258,7 @@ fun PrinterSetupScreen(
                         }
                         Text(
                             text = if (discoveredPrinters.isEmpty()) {
-                                "Recherche sur le Wi-Fi…"
+                                if (isScanning) "Recherche sur le Wi-Fi…" else "Aucune imprimante trouvée"
                             } else {
                                 "${discoveredPrinters.size} imprimante(s) trouvée(s)"
                             },
@@ -279,11 +286,19 @@ fun PrinterSetupScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "Recherche des imprimantes HP, Canon, Epson, Brother…",
+                                text = if (isScanning) {
+                                    "Recherche des imprimantes HP, Canon, Epson, Brother…"
+                                } else {
+                                    "Vérifiez que l'imprimante est allumée et connectée au même Wi-Fi que le téléphone, puis appuyez sur « Relancer »."
+                                },
                                 style = MaterialTheme.typography.bodyLarge
                             )
                             Text(
-                                text = "Cela prend généralement 2 à 10 secondes.",
+                                text = if (isScanning) {
+                                    "Cela prend généralement 2 à 10 secondes."
+                                } else {
+                                    "Vous pouvez aussi l'ajouter avec son adresse IP ci-dessous."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

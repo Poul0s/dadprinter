@@ -1,6 +1,7 @@
 package com.dadprinter.app.pipeline
 
 import android.content.Context
+import android.util.Log
 import com.dadprinter.app.data.PrintHistoryEntry
 import com.dadprinter.app.data.PrinterPreferencesRepository
 import com.dadprinter.app.data.SavedPrinter
@@ -20,13 +21,20 @@ import com.dadprinter.core.model.PrinterCapabilities
 import com.dadprinter.core.raster.PclmEncoder
 import com.dadprinter.core.raster.PwgRasterEncoder
 import com.dadprinter.core.raster.UrfEncoder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.io.InterruptedIOException
 import java.util.UUID
 
 sealed interface PrintProgress {
@@ -59,18 +67,27 @@ class PrintJobOrchestrator(
         options: PrintOptions,
         onProgress: (PrintProgress) -> Unit = {}
     ): PrintProgress = withContext(Dispatchers.IO) {
+        // Rendering/encoding/upload are blocking calls: check this job between pages and during the
+        // upload so that "Annuler" really stops the print instead of silently sending every page.
+        val job = coroutineContext.job
+        val checkCancelled = { if (!job.isActive) throw CancellationException("Impression annulée") }
+        val onProgress: (PrintProgress) -> Unit = { progress -> if (job.isActive) onProgress(progress) }
+
         onProgress(PrintProgress.Connecting)
 
         // 1. Fetch fresh capabilities (fallback to sensible HP/Mopria defaults if offline check times out briefly)
         val capabilities = runCatching { ippClient.getCapabilities(printer.uri) }.getOrElse { error ->
             val failure = PrintProgress.Failure(
                 headlineFr = "Imprimante introuvable",
-                detailFr = "Vérifiez que « ${printer.displayName} » est allumée et connectée au même Wi-Fi (${error.message ?: "hors ligne"})."
+                // Technical details go to logcat, never in front of the user
+                detailFr = "Vérifiez que « ${printer.displayName} » est allumée et connectée au même Wi-Fi que le téléphone."
+                    .also { Log.w(TAG, "Printer unreachable: ${printer.uri}", error) }
             )
             recordHistory(prepared, options, success = false, messageFr = failure.headlineFr)
             onProgress(failure)
             return@withContext failure
         }
+        checkCancelled()
 
         // 2. Negotiate optimal format, DPI, color mode and duplex back-side transform
         val sourceIsNativePdf = prepared.detectedType == DetectedDocumentType.PDF && prepared.pdfFile != null
@@ -106,6 +123,7 @@ class PrintJobOrchestrator(
 
                 BufferedOutputStream(FileOutputStream(spoolFile), 64 * 1024).use { bos ->
                     val pageProvider: (Int) -> com.dadprinter.core.raster.RasterPage = { pageIdx ->
+                        checkCancelled()
                         renderEngine.renderPageToRaster(
                             prepared = prepared,
                             pageIndex = pageIdx,
@@ -159,13 +177,15 @@ class PrintJobOrchestrator(
             }
 
             // 4. Send over IPP/IPPS (with 1 automatic retry if waking printer from sleep)
+            checkCancelled()
             onProgress(PrintProgress.SendingToPrinter)
             val result = sendWithWakeRetry(
                 printerUri = printer.uri,
                 payloadFile = payloadFile,
                 format = plan.format,
                 options = effectiveOptions,
-                capabilities = capabilities
+                capabilities = capabilities,
+                job = job
             )
 
             val successMsg = "Envoyé en ${plan.effectiveColorMode.labelFr} (${prepared.pageCount} page${if (prepared.pageCount > 1) "s" else ""})"
@@ -173,11 +193,26 @@ class PrintJobOrchestrator(
             recordHistory(prepared, effectiveOptions, success = true, messageFr = successMsg)
             onProgress(success)
             success
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                recordHistory(prepared, effectiveOptions, success = false, messageFr = "Impression annulée")
+            }
+            throw e
+        } catch (e: OutOfMemoryError) {
+            // Never crash the app: a huge page/resolution simply becomes a readable error
+            val failure = PrintProgress.Failure(
+                headlineFr = "Document trop lourd pour ce téléphone",
+                detailFr = "La mémoire du téléphone est insuffisante pour préparer ce document. " +
+                    "Essayez en Noir & Blanc ou avec moins de pages à la fois."
+            )
+            recordHistory(prepared, effectiveOptions, success = false, messageFr = failure.headlineFr)
+            onProgress(failure)
+            failure
         } catch (e: Exception) {
-            val detail = e.message?.take(160) ?: "Erreur inconnue pendant l'envoi"
+            Log.w(TAG, "Print job failed (${plan.format}, ${plan.resolutionDpi} dpi)", e)
             val failure = PrintProgress.Failure(
                 headlineFr = "L'impression n'a pas pu aboutir",
-                detailFr = "Vérifiez que l'imprimante est allumée, a du papier et est connectée au Wi-Fi. ($detail)"
+                detailFr = "Vérifiez que l'imprimante est allumée, a du papier et est connectée au Wi-Fi, puis réessayez."
             )
             recordHistory(prepared, effectiveOptions, success = false, messageFr = failure.headlineFr)
             onProgress(failure)
@@ -192,12 +227,16 @@ class PrintJobOrchestrator(
         payloadFile: File,
         format: PrintDocumentFormat,
         options: PrintOptions,
-        capabilities: PrinterCapabilities
+        capabilities: PrinterCapabilities,
+        job: Job
     ): PrintJobResult {
         var lastError: Exception? = null
         for (attempt in 1..2) {
             try {
-                return BufferedInputStream(FileInputStream(payloadFile), 64 * 1024).use { bis ->
+                return CancellableInputStream(
+                    BufferedInputStream(FileInputStream(payloadFile), 64 * 1024),
+                    job
+                ).use { bis ->
                     ippClient.printStream(
                         printerUri = printerUri,
                         documentStream = bis,
@@ -207,6 +246,8 @@ class PrintJobOrchestrator(
                     )
                 }
             } catch (e: Exception) {
+                // An aborted upload is a cancellation, never a reason to resend the document
+                if (!job.isActive) throw CancellationException("Impression annulée")
                 lastError = e
                 if (attempt == 1) {
                     // Brief pause to let sleeping Wi-Fi printers (e.g. HP ENVY) wake up
@@ -215,6 +256,27 @@ class PrintJobOrchestrator(
             }
         }
         throw lastError ?: IllegalStateException("Échec de l'envoi IPP")
+    }
+
+    private companion object {
+        const val TAG = "DadPrinter"
+    }
+
+    /** Aborts the IPP upload as soon as the print job is cancelled. */
+    private class CancellableInputStream(input: InputStream, private val job: Job) : FilterInputStream(input) {
+        private fun check() {
+            if (!job.isActive) throw InterruptedIOException("Impression annulée")
+        }
+
+        override fun read(): Int {
+            check()
+            return super.read()
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            check()
+            return super.read(b, off, len)
+        }
     }
 
     private suspend fun recordHistory(

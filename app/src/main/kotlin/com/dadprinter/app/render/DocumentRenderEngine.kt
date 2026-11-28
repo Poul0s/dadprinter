@@ -159,9 +159,10 @@ class DocumentRenderEngine(private val context: Context) {
         }
 
         return try {
-            val argb = IntArray(targetW * targetH)
-            pageBitmap.getPixels(argb, 0, targetW, 0, 0, targetW, targetH)
-            RasterPage.fromArgb(targetW, targetH, dpi, colorMode, argb)
+            // Convert band by band: no extra full-page IntArray (139 MB for A4 at 600 dpi)
+            RasterPage.fromArgbRows(targetW, targetH, dpi, colorMode) { startRow, rowCount, buffer ->
+                pageBitmap.getPixels(buffer, 0, targetW, 0, startRow, targetW, rowCount)
+            }
         } finally {
             pageBitmap.recycle()
         }

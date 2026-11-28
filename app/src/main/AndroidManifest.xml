@@ -16,6 +16,7 @@
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:largeHeap="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.DadPrinter"
@@ -40,6 +41,7 @@
         <!-- Unified quick print activity for Direct Share, Activity Aliases, and "Open With" -->
         <activity
             android:name=".ui.share.SharePrintActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.DadPrinter.Dialog">

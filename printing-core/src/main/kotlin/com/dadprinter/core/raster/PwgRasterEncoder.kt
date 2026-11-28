@@ -16,6 +16,7 @@ import java.nio.ByteOrder
 object PwgRasterEncoder {
 
     const val PAGE_HEADER_SIZE = 1796
+    const val PAGE_SIZE_NAME_OFFSET = 1732
     private val MAGIC_RAS2 = byteArrayOf('R'.code.toByte(), 'a'.code.toByte(), 'S'.code.toByte(), '2'.code.toByte())
 
     private const val COLOR_SPACE_SGRAY = 18
@@ -57,19 +58,22 @@ object PwgRasterEncoder {
         out.write(MAGIC_RAS2)
         val isDuplex = duplexMode != DuplexMode.ONE_SIDED
         val isTumble = duplexMode == DuplexMode.TWO_SIDED_SHORT_EDGE
+        val (backCrossFeed, backFeed) = backSideTransform.backSideFlips(duplexMode)
 
         for (index in 0 until pageCount) {
             val rawPage = pageProvider(index)
             val isBackSide = isDuplex && (index % 2 == 1)
-            val effectiveTransform = if (isBackSide) backSideTransform else BackSideTransform.NORMAL
-            val page = rawPage.applyBackSideTransform(effectiveTransform)
+            val crossFeedFlip = isBackSide && backCrossFeed
+            val feedFlip = isBackSide && backFeed
+            val page = rawPage.applyFlips(crossFeedFlip, feedFlip)
 
             val header = buildPageHeader(
                 page = page,
                 duplex = isDuplex,
                 tumble = isTumble,
                 totalPageCount = pageCount,
-                backSideTransform = effectiveTransform,
+                crossFeedFlip = crossFeedFlip,
+                feedFlip = feedFlip,
                 paperSize = paperSize,
                 printQuality = printQuality
             )
@@ -85,7 +89,8 @@ object PwgRasterEncoder {
         duplex: Boolean,
         tumble: Boolean,
         totalPageCount: Int,
-        backSideTransform: BackSideTransform,
+        crossFeedFlip: Boolean,
+        feedFlip: Boolean,
         paperSize: PaperSize,
         printQuality: Int
     ): ByteArray {
@@ -127,20 +132,15 @@ object PwgRasterEncoder {
         // 452: TotalPageCount
         buf.putInt(452, totalPageCount)
         // 456: CrossFeedTransform, 460: FeedTransform (1 or -1)
-        val (crossFeed, feed) = when (backSideTransform) {
-            BackSideTransform.NORMAL -> 1 to 1
-            BackSideTransform.ROTATED -> -1 to -1
-            BackSideTransform.FLIPPED -> 1 to -1
-            BackSideTransform.MANUAL_TUMBLE -> -1 to 1
-        }
-        buf.putInt(456, crossFeed)
-        buf.putInt(460, feed)
+        buf.putInt(456, if (crossFeedFlip) -1 else 1)
+        buf.putInt(460, if (feedFlip) -1 else 1)
         // 480: AlternatePrimary (0x00FFFFFF = white)
         buf.putInt(480, 0x00FFFFFF)
         // 484: PrintQuality (3=draft, 4=normal, 5=high)
         buf.putInt(484, printQuality)
-        // 1668..1731: PageSizeName (PWG MSN e.g. "iso_a4_210x297mm")
-        putFixedString(buf, 1668, 64, paperSize.pwgMediaName)
+        // 1668..1731: RenderingIntent (empty = printer default)
+        // 1732..1795: PageSizeName (PWG MSN e.g. "iso_a4_210x297mm")
+        putFixedString(buf, PAGE_SIZE_NAME_OFFSET, 64, paperSize.pwgMediaName)
 
         return buf.array()
     }

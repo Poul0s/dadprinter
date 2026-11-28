@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Direct Share "contacts". The share sheet only shows a sharing shortcut when its target component
+  is one of the activities listed for the shared intent, i.e. the ACTION_SEND aliases below
+  (SharePrintActivity itself has no ACTION_SEND filter). One share-target per alias, each with its
+  own category, so "Imprimer N&B" and "Imprimer Couleur" land on the right alias.
+-->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <share-target android:targetClass="com.dadprinter.app.ui.share.SharePrintActivity">
+    <share-target android:targetClass="com.dadprinter.app.ShareBwAlias">
         <data android:mimeType="application/pdf" />
         <data android:mimeType="image/*" />
         <data android:mimeType="text/*" />
@@ -10,6 +16,18 @@
         <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
         <data android:mimeType="application/octet-stream" />
         <data android:mimeType="*/*" />
-        <category android:name="com.dadprinter.app.category.DOCUMENT_SHARE_TARGET" />
+        <category android:name="com.dadprinter.app.category.SHARE_TARGET_BW" />
+    </share-target>
+    <share-target android:targetClass="com.dadprinter.app.ShareColorAlias">
+        <data android:mimeType="application/pdf" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="text/*" />
+        <data android:mimeType="application/rtf" />
+        <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+        <data android:mimeType="application/vnd.oasis.opendocument.text" />
+        <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+        <data android:mimeType="application/octet-stream" />
+        <data android:mimeType="*/*" />
+        <category android:name="com.dadprinter.app.category.SHARE_TARGET_COLOR" />
     </share-target>
 </shortcuts>

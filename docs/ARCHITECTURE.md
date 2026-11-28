@@ -80,7 +80,7 @@ flowchart LR
 - De nombreuses imprimantes jet d'encre HP (dont la **HP ENVY 5000 series** vérifiée sur le réseau) annoncent :
   - `pwg-raster-document-sheet-back = rotated`
   - `pclm-raster-back-side = rotated`
-- Lorsque le recto-verso bord long est activé, le moteur applique automatiquement la transformation verso demandée (**rotation 180°** pour `rotated`, miroir horizontal/vertical pour `flipped` / `manual-tumble`) sur les pages paires (2, 4, 6…).
+- Lorsque le recto-verso est activé, le moteur applique automatiquement sur les pages paires (2, 4, 6…) la transformation verso demandée, selon les mêmes règles que CUPS (`cupsRasterInitPWGHeader`) qui dépendent du bord de reliure : bord long → `rotated` = rotation 180°, `flipped` = retournement vertical, `manual-tumble` = aucune ; bord court → `rotated` = aucune, `flipped` = miroir horizontal, `manual-tumble` = rotation 180°.
 
 ---
 

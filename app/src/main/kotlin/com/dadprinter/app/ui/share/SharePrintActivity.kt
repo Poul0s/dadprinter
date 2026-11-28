@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -218,13 +219,15 @@ private fun SharePrintSheet(
     var prepError by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
 
-    var selectedColor by remember { mutableStateOf(initialColorMode) }
-    var copies by remember { mutableIntStateOf(1) }
-    var duplexEnabled by remember { mutableStateOf(false) }
+    // Saveable: if the Activity is recreated (rotation, dark mode, process restore…) the instant-print
+    // countdown must NOT restart and print the same document a second time.
+    var selectedColor by rememberSaveable { mutableStateOf(initialColorMode) }
+    var copies by rememberSaveable { mutableIntStateOf(1) }
+    var duplexEnabled by rememberSaveable { mutableStateOf(false) }
 
-    var launchedJobToken by remember { mutableStateOf<String?>(null) }
+    var launchedJobToken by rememberSaveable { mutableStateOf<String?>(null) }
     var countdownSeconds by remember { mutableIntStateOf(3) }
-    var countdownCancelled by remember { mutableStateOf(false) }
+    var countdownCancelled by rememberSaveable { mutableStateOf(false) }
 
     // Load and prepare the document immediately off the main thread
     LaunchedEffect(incomingUris) {
@@ -242,7 +245,16 @@ private fun SharePrintSheet(
             preparedDoc = doc
             isLoading = false
         }.onFailure { err ->
-            prepError = err.message ?: "Impossible d'ouvrir ce fichier."
+            prepError = when (err) {
+                // Our own messages are already written in plain French for the user
+                is UnsupportedOperationException, is IllegalArgumentException ->
+                    err.message ?: "Impossible d'ouvrir ce fichier."
+                is SecurityException ->
+                    "DadPrinter n'a pas le droit d'ouvrir ce fichier. Partagez-le à nouveau depuis l'application d'origine."
+                is OutOfMemoryError ->
+                    "Ce document est trop lourd pour la mémoire du téléphone."
+                else -> "Impossible d'ouvrir ce fichier. Il est peut-être abîmé ou dans un format non pris en charge."
+            }
             isLoading = false
         }
     }

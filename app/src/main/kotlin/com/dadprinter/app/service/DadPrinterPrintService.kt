@@ -41,7 +41,10 @@ class DadPrinterPrintService : PrintService() {
         return DadPrinterDiscoverySession()
     }
 
+    private val runningJobs = ConcurrentHashMap<android.print.PrintJobId, Job>()
+
     override fun onRequestCancelPrintJob(printJob: PrintJob) {
+        printJob.id?.let { runningJobs.remove(it)?.cancel() }
         printJob.cancel()
     }
 
@@ -91,7 +94,8 @@ class DadPrinterPrintService : PrintService() {
         val copies = printJob.info.copies.coerceIn(1, 99)
         val docName = printJob.info.label?.takeIf { it.isNotBlank() } ?: "Document Android"
 
-        serviceScope.launch {
+        val printJobId = printJob.id
+        val job = serviceScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val printer = targetPrinter ?: app.container.preferencesRepository.getCurrentPreferences().savedPrinter
                 if (printer == null) {
@@ -128,14 +132,19 @@ class DadPrinterPrintService : PrintService() {
                 } finally {
                     prepared.cleanupTempFiles()
                 }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
                     printJob.fail(e.message ?: "Erreur pendant l'impression.")
                 }
             } finally {
+                printJobId?.let { runningJobs.remove(it) }
                 runCatching { spoolPdf.delete() }
             }
         }
+        printJobId?.let { runningJobs[it] = job }
+        job.start()
     }
 
     override fun onDestroy() {
@@ -154,22 +163,19 @@ class DadPrinterPrintService : PrintService() {
                 val saved = app.container.preferencesRepository.getCurrentPreferences().savedPrinter
                 if (saved != null) {
                     knownPrinters[saved.id] = saved
-                    val info = buildAndroidPrinterInfo(saved)
+                    // PrintService.generatePrinterId() must run on the main thread
                     withContext(Dispatchers.Main) {
-                        addPrinters(listOf(info))
+                        addPrinters(listOf(buildAndroidPrinterInfo(saved)))
                     }
                 }
 
                 // 2. Also discover live LAN printers via HybridPrinterDiscovery
                 app.container.discovery.discoverPrinters(includeSubnetScan = false).collect { foundList ->
-                    val androidInfos = foundList.map { dp ->
-                        val sp = dp.toSavedPrinter()
-                        knownPrinters[sp.id] = sp
-                        buildAndroidPrinterInfo(sp)
-                    }
-                    if (androidInfos.isNotEmpty()) {
+                    val found = foundList.map { dp -> dp.toSavedPrinter() }
+                    found.forEach { sp -> knownPrinters[sp.id] = sp }
+                    if (found.isNotEmpty()) {
                         withContext(Dispatchers.Main) {
-                            addPrinters(androidInfos)
+                            addPrinters(found.map { buildAndroidPrinterInfo(it) })
                         }
                     }
                 }
@@ -197,9 +203,8 @@ class DadPrinterPrintService : PrintService() {
                     saved
                 }
                 knownPrinters[updated.id] = updated
-                val info = buildAndroidPrinterInfo(updated)
                 withContext(Dispatchers.Main) {
-                    addPrinters(listOf(info))
+                    addPrinters(listOf(buildAndroidPrinterInfo(updated)))
                 }
             }
         }

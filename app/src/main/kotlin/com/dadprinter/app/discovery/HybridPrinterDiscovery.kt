@@ -105,7 +105,8 @@ class HybridPrinterDiscovery(
                             val color = info.getPropertyString("Color")?.equals("T", ignoreCase = true) ?: true
                             val duplex = info.getPropertyString("Duplex")?.equals("T", ignoreCase = true) ?: false
                             val displayName = cleanPrinterDisplayName(ty ?: info.name)
-                            val uri = "$scheme://$addr:$port$path"
+                            val uriHost = uriHostOrNull(addr) ?: return
+                            val uri = "$scheme://$uriHost:$port$path"
 
                             registerPrinter(
                                 DiscoveredPrinter(
@@ -160,13 +161,14 @@ class HybridPrinterDiscovery(
                             val color = attrs["Color"]?.let { String(it, Charsets.UTF_8).equals("T", true) } ?: true
                             val duplex = attrs["Duplex"]?.let { String(it, Charsets.UTF_8).equals("T", true) } ?: false
                             val displayName = cleanPrinterDisplayName(ty ?: resolved.serviceName)
+                            val uriHost = uriHostOrNull(host) ?: return@resolveNsdService
 
                             registerPrinter(
                                 DiscoveredPrinter(
                                     id = "$host:$port$path",
                                     name = resolved.serviceName,
                                     displayName = displayName,
-                                    uri = "$scheme://$host:$port$path",
+                                    uri = "$scheme://$uriHost:$port$path",
                                     host = host,
                                     port = port,
                                     scheme = scheme,
@@ -356,6 +358,16 @@ class HybridPrinterDiscovery(
     }
 
     companion object {
+        /**
+         * Host part for an ipp:// URI: IPv6 literals need brackets, and link-local IPv6 (fe80::, which
+         * needs an interface zone) cannot be used in a URI, so the caller should wait for an IPv4 answer.
+         */
+        fun uriHostOrNull(host: String): String? = when {
+            !host.contains(':') -> host
+            host.startsWith("fe80", ignoreCase = true) -> null
+            else -> "[${host.substringBefore('%')}]"
+        }
+
         fun cleanPrinterDisplayName(raw: String): String {
             return raw
                 .replace(Regex("\\s*\\[[0-9A-Fa-f]{4,}\\]"), "") // remove HP MAC suffix like [ACA497]

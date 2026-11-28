@@ -52,6 +52,7 @@ object PclmEncoder {
     ) {
         val effectiveStripHeight = stripHeight.coerceIn(16, 256)
         val isDuplex = duplexMode != DuplexMode.ONE_SIDED
+        val (backCrossFeed, backFeed) = backSideTransform.backSideFlips(duplexMode)
 
         val writer = PdfStreamWriter(out)
         writer.writeAscii("%PDF-1.7\n%PCLm 1.0\n")
@@ -63,7 +64,7 @@ object PclmEncoder {
         for (idx in 0 until pageCount) {
             val rawPage = pageProvider(idx)
             val isBackSide = isDuplex && (idx % 2 == 1)
-            val page = if (isBackSide) rawPage.applyBackSideTransform(backSideTransform) else rawPage
+            val page = if (isBackSide) rawPage.applyFlips(backCrossFeed, backFeed) else rawPage
             val stripCount = (page.height + effectiveStripHeight - 1) / effectiveStripHeight
 
             val pageObjId = nextObjId++

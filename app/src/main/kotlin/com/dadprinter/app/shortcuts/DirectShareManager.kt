@@ -23,13 +23,13 @@ import com.dadprinter.core.model.ColorMode
  */
 class DirectShareManager(private val context: Context) {
 
-    fun publishShareContacts(printer: SavedPrinter?) {
-        val printerSuffix = printer?.displayName?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-
+    fun publishShareContacts(@Suppress("UNUSED_PARAMETER") printer: SavedPrinter?) {
+        // The share sheet shows the long label under the icon on ~2 short lines: keep it short,
+        // otherwise "Imprimer — Noir & Blan…" / "Imprimer — Couleur (H…" get truncated.
         val bwShortcut = buildContactShortcut(
             id = SHORTCUT_ID_BW,
             shortLabel = "Imprimer N&B",
-            longLabel = "Imprimer — Noir & Blanc$printerSuffix",
+            longLabel = "Imprimer Noir & Blanc",
             colorMode = ColorMode.MONOCHROME,
             iconRes = R.drawable.ic_share_bw,
             rank = 0
@@ -38,7 +38,7 @@ class DirectShareManager(private val context: Context) {
         val colorShortcut = buildContactShortcut(
             id = SHORTCUT_ID_COLOR,
             shortLabel = "Imprimer Couleur",
-            longLabel = "Imprimer — Couleur$printerSuffix",
+            longLabel = "Imprimer Couleur",
             colorMode = ColorMode.COLOR,
             iconRes = R.drawable.ic_share_color,
             rank = 1
@@ -85,7 +85,7 @@ class DirectShareManager(private val context: Context) {
             .setPerson(person)
             .setLongLived(true)
             .setRank(rank)
-            .setCategories(setOf(SHARE_CATEGORY))
+            .setCategories(setOf(if (colorMode == ColorMode.COLOR) SHARE_CATEGORY_COLOR else SHARE_CATEGORY_BW))
             .setIntent(intent)
             .build()
     }
@@ -93,6 +93,8 @@ class DirectShareManager(private val context: Context) {
     companion object {
         const val SHORTCUT_ID_BW = "dadprinter_contact_bw"
         const val SHORTCUT_ID_COLOR = "dadprinter_contact_color"
-        const val SHARE_CATEGORY = "com.dadprinter.app.category.DOCUMENT_SHARE_TARGET"
+        // Must match the <share-target> categories in res/xml/shortcuts.xml
+        const val SHARE_CATEGORY_BW = "com.dadprinter.app.category.SHARE_TARGET_BW"
+        const val SHARE_CATEGORY_COLOR = "com.dadprinter.app.category.SHARE_TARGET_COLOR"
     }
 }

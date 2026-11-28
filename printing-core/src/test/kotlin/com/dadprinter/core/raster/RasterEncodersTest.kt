@@ -95,6 +95,53 @@ class RasterEncodersTest {
     }
 
     @Test
+    fun `back side flips follow CUPS rules for long-edge and short-edge duplex`() {
+        val page = RasterPage(3, 2, 300, ColorMode.MONOCHROME, byteArrayOf(1, 2, 3, 4, 5, 6))
+        val long = DuplexMode.TWO_SIDED_LONG_EDGE
+        val short = DuplexMode.TWO_SIDED_SHORT_EDGE
+
+        // manual-tumble: nothing on long edge, 180° on short edge (never a mirror image)
+        assertArrayEquals(page.pixels, page.applyBackSideTransform(BackSideTransform.MANUAL_TUMBLE, long).pixels)
+        assertArrayEquals(byteArrayOf(6, 5, 4, 3, 2, 1), page.applyBackSideTransform(BackSideTransform.MANUAL_TUMBLE, short).pixels)
+        // rotated: 180° on long edge, nothing on short edge
+        assertArrayEquals(page.pixels, page.applyBackSideTransform(BackSideTransform.ROTATED, short).pixels)
+        // flipped: vertical flip on long edge, horizontal mirror on short edge
+        assertArrayEquals(byteArrayOf(4, 5, 6, 1, 2, 3), page.applyBackSideTransform(BackSideTransform.FLIPPED, long).pixels)
+        assertArrayEquals(byteArrayOf(3, 2, 1, 6, 5, 4), page.applyBackSideTransform(BackSideTransform.FLIPPED, short).pixels)
+        // one-sided never transforms
+        assertEquals(false to false, BackSideTransform.ROTATED.backSideFlips(DuplexMode.ONE_SIDED))
+    }
+
+    @Test
+    fun `banded argb conversion matches full-page conversion`() {
+        val width = 7
+        val height = 23
+        val argb = IntArray(width * height) { i -> (0xFF shl 24) or (i * 2654435761L).toInt().and(0xFFFFFF) }
+        for (mode in ColorMode.entries) {
+            val full = RasterPage.fromArgb(width, height, 300, mode, argb)
+            val banded = RasterPage.fromArgbRows(width, height, 300, mode, rowsPerBand = 5) { start, count, buf ->
+                System.arraycopy(argb, start * width, buf, 0, count * width)
+            }
+            assertArrayEquals(full.pixels, banded.pixels, "mode=$mode")
+        }
+    }
+
+    @Test
+    fun `urf duplex byte uses CUPS Apple raster values`() {
+        val page = RasterPage(4, 2, 300, ColorMode.MONOCHROME, ByteArray(8))
+        val expected = mapOf(
+            DuplexMode.ONE_SIDED to 1,
+            DuplexMode.TWO_SIDED_SHORT_EDGE to 2,
+            DuplexMode.TWO_SIDED_LONG_EDGE to 3
+        )
+        for ((mode, value) in expected) {
+            val baos = ByteArrayOutputStream()
+            UrfEncoder.encode(listOf(page), baos, duplexMode = mode)
+            assertEquals(value, baos.toByteArray()[12 + 2].toInt(), "duplex byte for $mode")
+        }
+    }
+
+    @Test
     fun `pwg raster encoder writes valid RaS2 magic, 1796-byte header and decodable pages`() {
         val p1 = RasterPage(8, 4, 300, ColorMode.MONOCHROME, ByteArray(32) { it.toByte() })
         val p2 = RasterPage(8, 4, 300, ColorMode.MONOCHROME, ByteArray(32) { (100 + it).toByte() })
@@ -123,7 +170,9 @@ class RasterEncodersTest {
         assertEquals(18, h1.getInt(400)) // sGray
         assertEquals(1, h1.getInt(456)) // front CrossFeedTransform
         assertEquals(1, h1.getInt(460)) // front FeedTransform
-        assertTrue(String(data, 4 + 1668, 16, Charsets.US_ASCII).startsWith("iso_a4_210x297mm"))
+        // PWG 5102.4: RenderingIntent at 1668 must stay empty, PageSizeName lives at 1732
+        assertEquals(0, data[4 + 1668].toInt())
+        assertTrue(String(data, 4 + 1732, 16, Charsets.US_ASCII).startsWith("iso_a4_210x297mm"))
 
         // Decode page 1
         val (dec1, nextOffset) = PackBitsCodec.decodePage(data, 4 + PwgRasterEncoder.PAGE_HEADER_SIZE, 8, 4, 1)

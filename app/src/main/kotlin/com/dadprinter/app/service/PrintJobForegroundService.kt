@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,9 +52,10 @@ class PrintJobForegroundService : Service() {
         ensureChannels()
 
         if (intent?.action == ACTION_CANCEL) {
-            currentJob?.cancel()
-            _activeState.value = null
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            cancelCurrentJob(
+                title = "Impression annulée",
+                body = "Le document n'a pas été (entièrement) envoyé à l'imprimante."
+            )
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -98,6 +100,7 @@ class PrintJobForegroundService : Service() {
                     prepared = payload.prepared,
                     options = payload.options
                 ) { progress ->
+                    if (!isActive) return@printPreparedDocument
                     _activeState.value = ActivePrintJobUiState(
                         jobToken = token,
                         documentName = payload.prepared.displayName,
@@ -116,6 +119,9 @@ class PrintJobForegroundService : Service() {
                     payload.prepared.cleanupTempFiles()
                 }
                 stopForeground(STOP_FOREGROUND_REMOVE)
+                // A progress update racing with "Annuler" must never leave an ongoing ghost notification
+                (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                    .cancel(NOTIFICATION_ID_PROGRESS)
                 stopSelf(startId)
             }
         }
@@ -124,10 +130,24 @@ class PrintJobForegroundService : Service() {
     }
 
     override fun onTimeout(startId: Int) {
-        // Android 14+ shortService safety timeout: stop cleanly instead of triggering a system ANR
-        currentJob?.cancel()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        // Android 14+ shortService safety timeout (~3 min): stop cleanly instead of triggering a system ANR
+        cancelCurrentJob(
+            title = "Impression interrompue",
+            body = "Le document était trop long à envoyer. Essayez d'imprimer moins de pages à la fois."
+        )
         stopSelf(startId)
+    }
+
+    private fun cancelCurrentJob(title: String, body: String) {
+        val wasRunning = currentJob?.isActive == true
+        currentJob?.cancel()
+        _activeState.value = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIFICATION_ID_PROGRESS)
+        if (wasRunning) {
+            postResultNotification(title, body)
+        }
     }
 
     override fun onDestroy() {
@@ -159,6 +179,15 @@ class PrintJobForegroundService : Service() {
     }
 
     private fun postCompletionNotification(docName: String, finalState: PrintProgress) {
+        val (title, body) = when (finalState) {
+            is PrintProgress.Success -> "Impression lancée ✅" to "$docName — ${finalState.messageFr}"
+            is PrintProgress.Failure -> finalState.headlineFr to finalState.detailFr
+            else -> return
+        }
+        postResultNotification(title, body)
+    }
+
+    private fun postResultNotification(title: String, body: String) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val openIntent = PendingIntent.getActivity(
             this,
@@ -166,11 +195,6 @@ class PrintJobForegroundService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val (title, body) = when (finalState) {
-            is PrintProgress.Success -> "Impression lancée ✅" to "$docName — ${finalState.messageFr}"
-            is PrintProgress.Failure -> finalState.headlineFr to finalState.detailFr
-            else -> return
-        }
         val notif = NotificationCompat.Builder(this, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_printer_notif)
             .setContentTitle(title)

@@ -78,6 +78,20 @@ Ce fichier trace l'état exact du projet phase par phase pour permettre une repr
   - **Vérification `apksigner`** : schémas **v2 + v3 valides**, certificat `CN=DadPrinter` (`SHA-256: 4a71592e...313c5`).
   - **Test réel de l'APK release minifié sur émulateur Android 11** : installation propre sans flag `DEBUGGABLE`, démarrage à froid en 509 ms, partage PDF vers `ShareBwAlias` (29 ms), partage DOCX vers `ShareColorAlias` (50 ms), contacts Direct Share + PrintService + Widget Glance tous actifs, **0 crash / 0 erreur R8** dans `logcat`.
 
+### 28/11/2026 — Revue complète + tests réels : correctifs `v1.0.1` (`versionCode = 2`)
+Banc de test : émulateur Android 15 dédié (heap 192 Mo) + imprimantes IPP virtuelles `ippeveprinter` (HP ENVY couleur A4 `sheet-back=rotated`, HP Color LaserJet 600 dpi seul, URF seul) limitées à `localhost`, fichiers reçus décodés et vérifiés.
+
+Bugs constatés sur la `v1.0.0`, corrigés et revérifiés :
+- **Crash du menu « Imprimer » d'Android** à chaque ouverture (`PrintService.generatePrinterId()` appelé hors thread principal) → menu natif désormais fonctionnel de bout en bout.
+- **Crash `OutOfMemoryError`** avec les imprimantes couleur 600 dpi seulement (HP Color LaserJet…) → conversion par bandes, `largeHeap`, et erreur lisible au lieu d'un crash. Testé : 4 pages couleur recto-verso à 600 dpi.
+- **« Annuler » n'annulait rien** (les 150 pages partaient quand même) + **notification fantôme** « Envoi vers… » → annulation réelle entre les pages et pendant l'envoi, notification « Impression annulée ».
+- **Double impression** en mode 1-clic si l'écran tourne → état conservé, 1 seule impression même après 4 rotations.
+- **Contacts Direct Share jamais affichés** dans le partage Android (cible = activité sans `ACTION_SEND`) → 2 `share-target` liés aux alias ; les 2 contacts apparaissent en tête du partage.
+- **Étape « Imprimante prête ! » sautée** au tout premier lancement (page de test + astuce menu Imprimer).
+- **En-tête PWG** : `PageSizeName` écrit à l'offset de `RenderingIntent` (1668 au lieu de 1732).
+- **Recto-verso** : transformation du verso indépendante du bord (miroir pour `manual-tumble`) → règles CUPS bord long / bord court ; octet duplex URF aligné sur CUPS (1/2/3).
+- Recherche sans fin → message « Aucune imprimante trouvée » + saisie IP après 25 s ; messages d'erreur sans texte technique ; URI IPv6 entre crochets.
+
 ---
 
 ## Prochaines étapes (v1.1 / Ajustements après test sur Redmi & HP)
