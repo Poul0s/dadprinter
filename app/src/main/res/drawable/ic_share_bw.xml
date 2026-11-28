@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- High-contrast charcoal circle for Black & White contact -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M24,2 A22,22 0 1,1 23.99,2 Z" />
+    <!-- White paper top -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16,11 H32 V18 H16 Z" />
+    <!-- Printer body -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M12,18 H36 C37.66,18 39,19.34 39,21 V30 C39,31.66 37.66,33 36,33 H33 V28 H15 V33 H12 C10.34,33 9,31.66 9,30 V21 C9,19.34 10.34,18 12,18 Z" />
+    <!-- Printed sheet (B&W stripes) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17,27 H31 V37 H17 Z" />
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M19,30 H29 V31.6 H19 Z M19,33 H26 V34.6 H19 Z" />
+    <!-- Monochrome contrast badge dot -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M34,22 A2,2 0 1,1 33.99,22 Z" />
+</vector>

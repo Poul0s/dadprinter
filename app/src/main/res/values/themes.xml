@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DadPrinter" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#1D4ED8</item>
+    </style>
+
+    <style name="Theme.DadPrinter.Dialog" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
+</resources>

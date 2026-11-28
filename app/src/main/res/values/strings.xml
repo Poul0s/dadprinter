@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DadPrinter</string>
+    <string name="share_label_bw">Imprimer N&amp;B</string>
+    <string name="share_label_color">Imprimer Couleur</string>
+    <string name="tile_label">Imprimer</string>
+    <string name="widget_label">DadPrinter — Accès rapide</string>
+    <string name="widget_description">Imprimez un PDF, document Word ou photo en 1 clic.</string>
+</resources>
