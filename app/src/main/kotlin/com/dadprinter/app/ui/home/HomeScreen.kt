@@ -1,5 +1,6 @@
 package com.dadprinter.app.ui.home
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,8 +60,10 @@ import com.dadprinter.app.pipeline.PrintProgress
 import com.dadprinter.app.service.PrintJobForegroundService
 import com.dadprinter.app.ui.theme.DadColors
 import com.dadprinter.core.model.PrinterHealth
+import com.dadprinter.core.model.PrinterJobInfo
 import com.dadprinter.core.model.PrinterStatusReport
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -81,6 +86,9 @@ fun HomeScreen(
     var statusReport by remember { mutableStateOf<PrinterStatusReport?>(null) }
     var checkingStatus by remember { mutableStateOf(false) }
     var searchingPrinter by remember { mutableStateOf(false) }
+    var unblocking by remember { mutableStateOf(false) }
+    var unblockFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(printer?.uri, statusRefreshTick) {
         if (printer == null) {
@@ -106,6 +114,7 @@ fun HomeScreen(
                 runCatching { container.ippClient.getCapabilities(printer.uri).uuid }.getOrNull()
             }?.let { container.preferencesRepository.rememberPrinterUuid(printer.uri, it) }
         }
+        if (report.stuckJobs.isEmpty()) unblockFailed = false
         statusReport = report
         checkingStatus = false
     }
@@ -156,6 +165,21 @@ fun HomeScreen(
                     checking = checkingStatus,
                     searching = searchingPrinter,
                     onRefresh = { statusRefreshTick++ },
+                    unblocking = unblocking,
+                    unblockFailed = unblockFailed,
+                    onUnblock = { stuck ->
+                        scope.launch {
+                            unblocking = true
+                            unblockFailed = false
+                            val outcome = withContext(Dispatchers.IO) {
+                                container.ippClient.cancelStuckJobs(printer.uri, stuck)
+                            }
+                            Log.w("DadPrinter", "Unblock ${if (outcome.freed) "succeeded" else "FAILED"}: ${outcome.steps}")
+                            unblocking = false
+                            unblockFailed = !outcome.freed
+                            statusRefreshTick++
+                        }
+                    },
                     onTestPage = { onPrintTestPage(printer) },
                     onChangePrinter = onOpenPrinterSetup
                 )
@@ -178,7 +202,7 @@ fun HomeScreen(
                             onClick = onOpenPrinterSetup,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp),
+                                .heightIn(min = 56.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Trouver mon imprimante")
@@ -193,7 +217,7 @@ fun HomeScreen(
                 enabled = printer != null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(82.dp),
+                    .heightIn(min = 82.dp),
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = DadColors.PrimaryBlue)
             ) {
@@ -214,7 +238,7 @@ fun HomeScreen(
                 enabled = printer != null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(82.dp),
+                    .heightIn(min = 82.dp),
                 shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = DadColors.PrintGreen)
             ) {
@@ -293,6 +317,9 @@ private fun PrinterStatusCard(
     checking: Boolean,
     searching: Boolean,
     onRefresh: () -> Unit,
+    unblocking: Boolean,
+    unblockFailed: Boolean,
+    onUnblock: (List<PrinterJobInfo>) -> Unit,
     onTestPage: () -> Unit,
     onChangePrinter: () -> Unit
 ) {
@@ -362,6 +389,40 @@ private fun PrinterStatusCard(
                 )
             }
 
+            if (unblockFailed && !unblocking) {
+                Text(
+                    text = "L'imprimante n'a pas libéré le document. Éteignez-la avec son bouton, attendez 10 secondes, " +
+                        "rallumez-la, puis appuyez sur Actualiser.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = DadColors.ErrorRed
+                )
+            }
+
+            if (!checking && report != null && report.stuckJobs.isNotEmpty()) {
+                Button(
+                    onClick = { onUnblock(report.stuckJobs) },
+                    enabled = !unblocking,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = DadColors.ErrorRed)
+                ) {
+                    if (unblocking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.5.dp,
+                            color = Color.White
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Déblocage en cours…")
+                    } else {
+                        Text("Débloquer l'imprimante")
+                    }
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -410,6 +471,8 @@ private fun ActivePrintBanner(
                 text = when (progress) {
                     PrintProgress.Connecting -> "Connexion à l'imprimante…"
                     PrintProgress.SearchingPrinter -> "Recherche de l'imprimante sur le Wi-Fi…"
+                    PrintProgress.WaitingForPrinter -> "L'imprimante termine un autre document…"
+                    PrintProgress.UnblockingPrinter -> "Déblocage de l'imprimante…"
                     is PrintProgress.PreparingPages -> "Préparation page ${progress.currentPage}/${progress.totalPages}…"
                     PrintProgress.SendingToPrinter -> "Envoi de « $docName »…"
                     is PrintProgress.Success -> "Impression lancée ✅"
@@ -423,7 +486,8 @@ private fun ActivePrintBanner(
                     val ratio = if (progress.totalPages > 0) progress.currentPage.toFloat() / progress.totalPages else 0f
                     LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
                 }
-                PrintProgress.Connecting, PrintProgress.SearchingPrinter, PrintProgress.SendingToPrinter -> {
+                PrintProgress.Connecting, PrintProgress.SearchingPrinter, PrintProgress.SendingToPrinter,
+                PrintProgress.WaitingForPrinter, PrintProgress.UnblockingPrinter -> {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
                 is PrintProgress.Success -> Text(progress.messageFr, color = Color(0xFF14532D))

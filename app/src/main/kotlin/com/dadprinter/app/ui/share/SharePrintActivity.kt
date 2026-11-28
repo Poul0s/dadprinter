@@ -387,7 +387,7 @@ private fun SharePrintSheet(
                             onClick = onOpenSetup,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp),
+                                .heightIn(min = 56.dp),
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Text("Configurer mon imprimante")
@@ -413,7 +413,7 @@ private fun SharePrintSheet(
                             onClick = onClose,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
+                                .heightIn(min = 52.dp)
                         ) { Text("Fermer") }
                     }
 
@@ -465,7 +465,7 @@ private fun SharePrintSheet(
                                 onClick = { countdownCancelled = true },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(58.dp),
+                                    .heightIn(min = 58.dp),
                                 shape = RoundedCornerShape(16.dp)
                             ) {
                                 Text("Annuler / Modifier")
@@ -474,7 +474,7 @@ private fun SharePrintSheet(
                                 onClick = { startPrintNow(currentPrefs, doc) },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(58.dp),
+                                    .heightIn(min = 58.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = DadColors.PrintGreen)
                             ) {
@@ -599,7 +599,7 @@ private fun SharePrintSheet(
                             onClick = { startPrintNow(currentPrefs, doc) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(64.dp),
+                                .heightIn(min = 64.dp),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = DadColors.PrintGreen)
                         ) {
@@ -618,7 +618,7 @@ private fun SharePrintSheet(
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Annuler")
@@ -640,7 +640,7 @@ private fun ColorModeChoiceCard(
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.height(56.dp),
+        modifier = modifier.heightIn(min = 56.dp),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (selected) accentColor else MaterialTheme.colorScheme.surfaceVariant
@@ -689,6 +689,32 @@ private fun PrintProgressCard(
                     textAlign = TextAlign.Center
                 )
             }
+            PrintProgress.WaitingForPrinter -> {
+                CircularProgressIndicator(modifier = Modifier.size(44.dp))
+                Text(
+                    "$printerName termine un autre document…",
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    "Votre document partira dès qu'elle sera libre.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+            }
+            PrintProgress.UnblockingPrinter -> {
+                CircularProgressIndicator(modifier = Modifier.size(44.dp))
+                Text(
+                    "Déblocage de $printerName…",
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    "Un ancien document resté coincé est retiré de l'imprimante.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+            }
             is PrintProgress.PreparingPages -> {
                 CircularProgressIndicator(modifier = Modifier.size(44.dp))
                 Text(
@@ -723,7 +749,7 @@ private fun PrintProgressCard(
                     onClick = onClose,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .heightIn(min = 56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DadColors.PrintGreen)
                 ) {
@@ -756,13 +782,13 @@ private fun PrintProgressCard(
                         onClick = onClose,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .heightIn(min = 52.dp)
                     ) { Text("Fermer") }
                     Button(
                         onClick = onRetry,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .heightIn(min = 52.dp)
                     ) { Text("Réessayer") }
                 }
             }

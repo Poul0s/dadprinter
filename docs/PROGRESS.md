@@ -106,6 +106,15 @@ Bugs constatés sur la `v1.0.0`, corrigés et revérifiés :
   - Si l'adresse ne répond plus : recherche mDNS + scan du sous-réseau (25 s max) à l'impression (« Recherche de l'imprimante sur le Wi-Fi… ») et à l'ouverture de l'app, puis mise à jour de l'adresse (id, nom et réglages conservés).
   - Banc Docker (redroid + imprimantes virtuelles changeant d'IP) : 1) mise à jour v1.0.1 → v1.1.0 puis IP `.20` → `.37` : retrouvée à l'ouverture (par modèle, sans UUID) ; 2) IP → `.41:8632` annoncée uniquement en mDNS : retrouvée pendant l'impression, page reçue ; 3) imprimante éteinte + imprimante « voisine » du même modèle : **refusée** (UUID différent), message « Imprimante introuvable ».
 
+### 28/11/2026 — `v1.1.1` (`versionCode = 4`) : imprimante bloquée par un document coincé
+- **Constat sur la vraie HP ENVY 5000** : page de test refusée (`server-error-busy`) et accueil « Imprimante occupée » en permanence. Cause : travail n° 46 (`application/PCLm`, envoyé le 14/11 par le service d'impression intégré d'Android du Redmi) resté `processing` à 0 octet reçu pendant deux semaines (détails dans `COMPATIBILITY.md`).
+- **Détection** (`IppPrinterClient.getActiveJobs`, `PrinterJobInfo.isStuck`) : travail `processing` depuis au moins 10 min (horloge interne de l'imprimante) sans aucune page imprimée → accueil **« Imprimante bloquée »** (nom et date du document) + bouton rouge **Débloquer l'imprimante**.
+- **Déblocage** (`cancelStuckJobs`) : `Cancel-Job` au nom du téléphone d'origine, puis `Cancel-My-Jobs` limité aux mêmes `job-ids` si l'imprimante l'ignore ; chaque réponse est journalisée (logcat `DadPrinter`). Sur la vraie HP, le bouton n'a **pas** suffi (version sans `Cancel-My-Jobs`, réponse non conservée) : il a fallu éteindre/rallumer l'imprimante, ce que l'app conseille alors explicitement. `Cancel-My-Jobs` n'est vérifié que sur l'imprimante simulée.
+- **À l'impression** : document coincé retiré automatiquement (sinon conseil d'arrêt/redémarrage immédiat, sans attente inutile) ; imprimante réellement occupée → attente jusqu'à 75 s au lieu d'échouer ; `server-error-busy` / `server-error-not-accepting-jobs` → `PrinterBusyException` → « Imprimante occupée » / « Imprimante bloquée » au lieu d'une erreur vague, sans renvoyer le document une 2e fois.
+- **Prévention** (`PrintKeepAwake`) : `PARTIAL_WAKE_LOCK` + verrou Wi-Fi `FULL_HIGH_PERF` pendant toute l'impression (permission `WAKE_LOCK`), pour qu'une mise en veille n'interrompe plus un envoi en laissant un document coincé.
+- **Grande police** (Redmi réglé à 145 %) : boutons en hauteur minimale (`heightIn`) au lieu d'une hauteur fixe → plus de texte coupé.
+- Tests : 38 tests JVM verts, dont 4 rejouant l'état réel de la HP sur une imprimante simulée (`StuckJobMockServerTest`) ; page de test imprimée sur la vraie HP après redémarrage de l'imprimante.
+
 ---
 
 ## Prochaines étapes (v1.1 / Ajustements après test sur Redmi & HP)

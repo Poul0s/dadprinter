@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -168,7 +169,7 @@ fun PrinterSetupScreen(
                     onClick = { onPrintTestPage(saved) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp),
+                        .heightIn(min = 60.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = DadColors.PrintGreen)
                 ) {
@@ -198,7 +199,7 @@ fun PrinterSetupScreen(
                             onClick = { OemCompatHelper.openAndroidPrintSettings(context) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp),
+                                .heightIn(min = 52.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(Icons.Default.Settings, contentDescription = null)
@@ -212,7 +213,7 @@ fun PrinterSetupScreen(
                     onClick = onSetupFinished,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp),
+                        .heightIn(min = 60.dp),
                     shape = RoundedCornerShape(16.dp)
                 ) {
                     Text("Terminer et ouvrir DadPrinter", style = MaterialTheme.typography.labelLarge)
@@ -411,7 +412,7 @@ fun PrinterSetupScreen(
                                 enabled = !probingManual && manualIpInput.isNotBlank(),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(52.dp),
+                                    .heightIn(min = 52.dp),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
                                 if (probingManual) {

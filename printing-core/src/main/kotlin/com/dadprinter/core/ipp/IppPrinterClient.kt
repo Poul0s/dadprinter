@@ -7,15 +7,22 @@ import com.dadprinter.core.model.PaperSize
 import com.dadprinter.core.model.PrintDocumentFormat
 import com.dadprinter.core.model.PrintJobResult
 import com.dadprinter.core.model.PrintOptions
+import com.dadprinter.core.model.PrinterBusyException
 import com.dadprinter.core.model.PrinterCapabilities
+import com.dadprinter.core.model.PrinterHealth
+import com.dadprinter.core.model.PrinterJobInfo
 import com.dadprinter.core.model.PrinterStatusReport
+import com.dadprinter.core.model.UnblockOutcome
 import de.gmuth.ipp.client.IppClient
 import de.gmuth.ipp.client.IppConfig
+import de.gmuth.ipp.client.IppOperationException
 import de.gmuth.ipp.core.IppAttribute
 import de.gmuth.ipp.core.IppAttributesGroup
+import de.gmuth.ipp.core.IppDateTime
 import de.gmuth.ipp.core.IppOperation
 import de.gmuth.ipp.core.IppRequest
 import de.gmuth.ipp.core.IppResolution
+import de.gmuth.ipp.core.IppStatus
 import de.gmuth.ipp.core.IppTag
 import java.io.InputStream
 import java.net.URI
@@ -67,7 +74,7 @@ class IppPrinterClient(
     }
 
     fun getStatus(printerUri: String): PrinterStatusReport {
-        return try {
+        val report = try {
             val caps = getCapabilities(printerUri)
             PrinterStatusTranslator.translate(
                 rawState = caps.rawState,
@@ -75,8 +82,94 @@ class IppPrinterClient(
                 acceptingJobs = caps.acceptingJobs
             )
         } catch (e: Exception) {
-            PrinterStatusTranslator.offlineReport(e.message)
+            return PrinterStatusTranslator.offlineReport(e.message)
         }
+        // "Busy" for a long time while the printer looks idle: a dead job may be blocking it
+        if (report.health != PrinterHealth.BUSY) return report
+        val stuck = runCatching { getActiveJobs(printerUri).filter { it.isStuck } }.getOrDefault(emptyList())
+        return if (stuck.isEmpty()) report else PrinterStatusTranslator.stuckJobsReport(report, stuck)
+    }
+
+    /** Jobs still in the printer's queue (pending, processing…), oldest first. */
+    fun getActiveJobs(printerUri: String): List<PrinterJobInfo> {
+        val uri = URI.create(printerUri)
+        val request = IppRequest(
+            operation = IppOperation.GetJobs,
+            printerUri = uri,
+            requestedAttributes = listOf(
+                "job-id",
+                "job-name",
+                "job-state",
+                "job-originating-user-name",
+                "time-at-creation",
+                "job-printer-up-time",
+                "date-time-at-creation",
+                "job-impressions-completed"
+            )
+        ).apply {
+            operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, "DadPrinter")
+            operationGroup.attribute("which-jobs", IppTag.Keyword, "not-completed")
+        }
+        val response = buildClient(uri).exchange(request)
+        return response.getAttributesGroups(IppTag.Job)
+            .mapNotNull { parseJob(it) }
+            .sortedBy { it.id }
+    }
+
+    /**
+     * Removes dead jobs from the printer's queue, then waits a little for the printer to accept documents
+     * again: Cancel-Job first, then Cancel-My-Jobs restricted to the same job ids if the printer ignored it.
+     * Never throws; [UnblockOutcome.steps] keeps the printer's answers for the logs.
+     */
+    fun cancelStuckJobs(printerUri: String, jobs: List<PrinterJobInfo>, waitMs: Long = 10_000L): UnblockOutcome {
+        val uri = URI.create(printerUri)
+        val steps = mutableListOf<String>()
+        // Home printers have no accounts: cancel in the name of the phone that sent the job
+        fun ownerOf(job: PrinterJobInfo) = job.originatingUserName?.takeIf { it.isNotBlank() } ?: "DadPrinter"
+        fun send(label: String, operation: IppOperation, userName: String, extra: IppRequest.() -> Unit) {
+            val answer = runCatching {
+                val request = IppRequest(operation = operation, printerUri = uri).apply {
+                    operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, userName)
+                    extra()
+                }
+                buildClient(uri).exchange(request).status.toString()
+            }.getOrElse { it.message ?: it.javaClass.simpleName }
+            steps += "$label as '$userName': $answer"
+        }
+        fun waitFree(ms: Long): Boolean {
+            val deadline = System.currentTimeMillis() + ms
+            while (true) {
+                val remaining = runCatching {
+                    val caps = getCapabilities(printerUri)
+                    val left = getActiveJobs(printerUri).filter { j -> jobs.any { it.id == j.id } }
+                    if (caps.acceptingJobs && left.isEmpty()) null else "${caps.rawState}, accepting=${caps.acceptingJobs}, " +
+                        "jobs ${left.map { "${it.id}:${it.state}" }}"
+                }.getOrElse { "status unavailable: ${it.message}" }
+                if (remaining == null) {
+                    steps += "printer free"
+                    return true
+                }
+                if (System.currentTimeMillis() >= deadline) {
+                    steps += "still blocked: $remaining"
+                    return false
+                }
+                Thread.sleep(1_000L)
+            }
+        }
+
+        for (job in jobs) {
+            send("Cancel-Job ${job.id}", IppOperation.CancelJob, ownerOf(job)) {
+                operationGroup.attribute("job-id", IppTag.Integer, job.id)
+            }
+        }
+        if (waitFree(waitMs / 2)) return UnblockOutcome(true, steps)
+
+        for ((owner, owned) in jobs.groupBy { ownerOf(it) }) {
+            send("Cancel-My-Jobs ${owned.map { it.id }}", IppOperation.CancelMyJobs, owner) {
+                operationGroup.attribute("job-ids", IppTag.Integer, owned.map { it.id })
+            }
+        }
+        return UnblockOutcome(waitFree(waitMs - waitMs / 2), steps)
     }
 
     /**
@@ -135,7 +228,14 @@ class IppPrinterClient(
             documentInputStream = documentStream
         }
 
-        val response = client.exchange(request)
+        val response = try {
+            client.exchange(request)
+        } catch (e: IppOperationException) {
+            if (e.statusIs(IppStatus.ServerErrorNotAcceptingJobs) || e.statusIs(IppStatus.ServerErrorBusy)) {
+                throw PrinterBusyException(e)
+            }
+            throw e
+        }
         if (!response.isSuccessful()) {
             throw IllegalStateException("L'imprimante a refusé le travail : ${response.status}")
         }
@@ -228,6 +328,42 @@ class IppPrinterClient(
             }
         }
         return dpis.sorted()
+    }
+
+    private fun parseJob(group: IppAttributesGroup): PrinterJobInfo? {
+        val id = group.getIntValue("job-id") ?: return null
+        val createdUpTime = group.getIntValue("time-at-creation")
+        val printerUpTime = group.getIntValue("job-printer-up-time")
+        val createdAt = (group["date-time-at-creation"]?.values?.firstOrNull() as? IppDateTime)
+            ?.let { runCatching { it.toZonedDateTime().toInstant().toEpochMilli() }.getOrNull() }
+        // Prefer the printer's own uptime clock (immune to a wrong clock on the phone or the printer)
+        val ageSeconds = when {
+            createdUpTime != null && printerUpTime != null && printerUpTime >= createdUpTime ->
+                (printerUpTime - createdUpTime).toLong()
+            createdAt != null -> ((System.currentTimeMillis() - createdAt) / 1000L).coerceAtLeast(0L)
+            else -> null
+        }
+        return PrinterJobInfo(
+            id = id,
+            name = group.getFirstString("job-name").orEmpty(),
+            state = parseJobState(group["job-state"]?.values?.firstOrNull()),
+            originatingUserName = group.getFirstString("job-originating-user-name"),
+            ageSeconds = ageSeconds,
+            impressionsCompleted = group.getIntValue("job-impressions-completed") ?: 0,
+            createdAtEpochMs = createdAt
+        )
+    }
+
+    private fun parseJobState(value: Any?): String = when (value) {
+        3, "3" -> "pending"
+        4, "4" -> "pending-held"
+        5, "5" -> "processing"
+        6, "6" -> "processing-stopped"
+        7, "7" -> "canceled"
+        8, "8" -> "aborted"
+        9, "9" -> "completed"
+        null -> "unknown"
+        else -> value.toString().lowercase()
     }
 
     private fun parsePrinterState(group: IppAttributesGroup): String {

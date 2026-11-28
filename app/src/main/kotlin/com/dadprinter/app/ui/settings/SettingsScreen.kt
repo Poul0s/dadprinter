@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -202,7 +203,7 @@ fun SettingsScreen(
                             onClick = { onPrintTestPage(printer) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp),
+                                .heightIn(min = 50.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Icon(DadIcons.Print, contentDescription = null)
@@ -233,7 +234,7 @@ fun SettingsScreen(
                         onClick = { OemCompatHelper.openAndroidPrintSettings(context) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .heightIn(min = 52.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(DadIcons.Print, contentDescription = null)
@@ -251,7 +252,7 @@ fun SettingsScreen(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp),
+                            .heightIn(min = 52.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null)
@@ -292,7 +293,7 @@ fun SettingsScreen(
                         onClick = { OemCompatHelper.openBatteryOptimizationSettings(context) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
+                            .heightIn(min = 50.dp),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Icon(DadIcons.BatteryAlert, contentDescription = null)

@@ -47,6 +47,11 @@ Dans Chrome, Gmail, Galerie ou un lecteur PDF → menu `⋮` → **Imprimer** �
 ### Si l'imprimante change d'adresse IP
 Après une coupure de courant, la box (Livebox, Freebox, Bbox…) peut donner une nouvelle adresse à l'imprimante. DadPrinter s'en rend compte tout seul : il affiche **« Recherche de l'imprimante sur le Wi-Fi… »** quelques secondes, la retrouve grâce à son identifiant unique (jamais l'imprimante d'un voisin, même du même modèle) et enregistre la nouvelle adresse. Rien à refaire.
 
+### Si l'imprimante est « occupée » ou « bloquée »
+- **« Imprimante occupée »** : elle termine un autre document. À l'impression, DadPrinter attend tout seul qu'elle soit libre (jusqu'à environ une minute).
+- **« Imprimante bloquée »** : un ancien document (souvent un envoi interrompu) est resté coincé dans l'imprimante, qui refuse alors tout le reste. Appuyez sur le bouton rouge **Débloquer l'imprimante**.
+- Si ça ne suffit pas : **éteignez l'imprimante** avec son bouton ⏻, attendez 10 secondes, rallumez-la, puis appuyez sur **Actualiser** (↻). Redémarrer le téléphone ne sert à rien : le document coincé est dans l'imprimante.
+
 ---
 
 ## 3. Conseils spécifiques Xiaomi / Redmi (MIUI & HyperOS)

@@ -18,6 +18,7 @@ import com.dadprinter.core.model.PaperSize
 import com.dadprinter.core.model.PrintDocumentFormat
 import com.dadprinter.core.model.PrintJobResult
 import com.dadprinter.core.model.PrintOptions
+import com.dadprinter.core.model.PrinterBusyException
 import com.dadprinter.core.model.PrinterCapabilities
 import com.dadprinter.core.raster.PclmEncoder
 import com.dadprinter.core.raster.PwgRasterEncoder
@@ -26,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -42,6 +44,10 @@ sealed interface PrintProgress {
     data object Connecting : PrintProgress
     /** The printer did not answer at its saved address: looking for it on the Wi-Fi (new IP?) */
     data object SearchingPrinter : PrintProgress
+    /** The printer is finishing another document: wait for it instead of failing */
+    data object WaitingForPrinter : PrintProgress
+    /** A dead job (sent long ago, never printed) blocks the printer: removing it */
+    data object UnblockingPrinter : PrintProgress
     data class PreparingPages(val currentPage: Int, val totalPages: Int) : PrintProgress
     data object SendingToPrinter : PrintProgress
     data class Success(val result: PrintJobResult, val messageFr: String) : PrintProgress
@@ -70,6 +76,22 @@ class PrintJobOrchestrator(
         prepared: PreparedPrintDocument,
         options: PrintOptions,
         onProgress: (PrintProgress) -> Unit = {}
+    ): PrintProgress {
+        // An upload cut by the phone going to sleep can leave the printer waiting forever for the rest of the
+        // document, refusing everything else until it is switched off: keep CPU and Wi-Fi awake meanwhile.
+        val keepAwake = PrintKeepAwake.acquire(context)
+        try {
+            return printWhileAwake(printer, prepared, options, onProgress)
+        } finally {
+            keepAwake.release()
+        }
+    }
+
+    private suspend fun printWhileAwake(
+        printer: SavedPrinter,
+        prepared: PreparedPrintDocument,
+        options: PrintOptions,
+        onProgress: (PrintProgress) -> Unit
     ): PrintProgress = withContext(Dispatchers.IO) {
         // Rendering/encoding/upload are blocking calls: check this job between pages and during the
         // upload so that "Annuler" really stops the print instead of silently sending every page.
@@ -106,6 +128,14 @@ class PrintJobOrchestrator(
         checkCancelled()
         if (isSavedPrinter && target.uuid == null) {
             runCatching { preferencesRepository.rememberPrinterUuid(target.uri, capabilities.uuid) }
+        }
+
+        // HP and others refuse new documents while busy ("processing" + not accepting jobs): wait for the
+        // other document to finish, and remove a dead job that would otherwise block the printer forever.
+        val busyWait = if (!capabilities.acceptingJobs && capabilities.rawState == "processing") {
+            waitUntilPrinterFree(target.uri, onProgress, checkCancelled)
+        } else {
+            BusyWait()
         }
 
         // 2. Negotiate optimal format, DPI, color mode and duplex back-side transform
@@ -207,7 +237,8 @@ class PrintJobOrchestrator(
                 job = job
             )
 
-            val successMsg = "Envoyé en ${plan.effectiveColorMode.labelFr} (${prepared.pageCount} page${if (prepared.pageCount > 1) "s" else ""})"
+            val successMsg = "Envoyé en ${plan.effectiveColorMode.labelFr} (${prepared.pageCount} page${if (prepared.pageCount > 1) "s" else ""})" +
+                if (busyWait.removedStuckJobs) ". Un ancien document qui bloquait l'imprimante a été retiré." else ""
             val success = PrintProgress.Success(result = result, messageFr = successMsg)
             recordHistory(prepared, effectiveOptions, success = true, messageFr = successMsg)
             onProgress(success)
@@ -227,6 +258,23 @@ class PrintJobOrchestrator(
             recordHistory(prepared, effectiveOptions, success = false, messageFr = failure.headlineFr)
             onProgress(failure)
             failure
+        } catch (e: PrinterBusyException) {
+            Log.w(TAG, "Printer refused the job: busy (stuck jobs found: ${busyWait.foundStuckJobs})", e)
+            val failure = if (busyWait.foundStuckJobs) {
+                PrintProgress.Failure(
+                    headlineFr = "Imprimante bloquée",
+                    detailFr = "Un ancien document reste coincé dans l'imprimante. Éteignez-la avec son bouton, " +
+                        "attendez 10 secondes, rallumez-la puis réessayez."
+                )
+            } else {
+                PrintProgress.Failure(
+                    headlineFr = "Imprimante occupée",
+                    detailFr = "Elle termine un autre document. Réessayez dans quelques minutes."
+                )
+            }
+            recordHistory(prepared, effectiveOptions, success = false, messageFr = failure.headlineFr)
+            onProgress(failure)
+            failure
         } catch (e: Exception) {
             Log.w(TAG, "Print job failed (${plan.format}, ${plan.resolutionDpi} dpi)", e)
             val failure = PrintProgress.Failure(
@@ -238,6 +286,41 @@ class PrintJobOrchestrator(
             failure
         } finally {
             tempFilesToClean.forEach { runCatching { it.delete() } }
+        }
+    }
+
+    private class BusyWait(val foundStuckJobs: Boolean = false, val removedStuckJobs: Boolean = false)
+
+    /**
+     * Waits (up to [BUSY_WAIT_MS]) until the printer accepts documents again. Jobs stuck for a long time
+     * without printing anything are cancelled: they never finish on their own (see PrinterJobInfo.isStuck).
+     * If the printer ignores the cancel there is no point waiting: the document is sent at once and the
+     * printer's refusal turns into the "switch it off and on" advice.
+     */
+    private suspend fun waitUntilPrinterFree(
+        printerUri: String,
+        onProgress: (PrintProgress) -> Unit,
+        checkCancelled: () -> Unit
+    ): BusyWait {
+        val deadline = System.currentTimeMillis() + BUSY_WAIT_MS
+        while (true) {
+            checkCancelled()
+            val stuck = runCatching { ippClient.getActiveJobs(printerUri).filter { it.isStuck } }
+                .onFailure { Log.w(TAG, "Get-Jobs failed", it) }
+                .getOrDefault(emptyList())
+            if (stuck.isNotEmpty()) {
+                Log.w(TAG, "Cancelling stuck job(s) ${stuck.map { "${it.id} '${it.name}' ${it.ageSeconds}s" }}")
+                onProgress(PrintProgress.UnblockingPrinter)
+                val outcome = ippClient.cancelStuckJobs(printerUri, stuck)
+                Log.w(TAG, "Unblock ${if (outcome.freed) "succeeded" else "FAILED"}: ${outcome.steps}")
+                return BusyWait(foundStuckJobs = true, removedStuckJobs = outcome.freed)
+            }
+            onProgress(PrintProgress.WaitingForPrinter)
+            if (System.currentTimeMillis() >= deadline) return BusyWait()
+            delay(3_000L)
+            checkCancelled()
+            val caps = runCatching { ippClient.getCapabilities(printerUri) }.getOrNull() ?: return BusyWait()
+            if (caps.acceptingJobs || caps.rawState != "processing") return BusyWait()
         }
     }
 
@@ -267,6 +350,8 @@ class PrintJobOrchestrator(
             } catch (e: Exception) {
                 // An aborted upload is a cancellation, never a reason to resend the document
                 if (!job.isActive) throw CancellationException("Impression annulée")
+                // A busy printer is awake: resending the whole document right away would be refused too
+                if (e is PrinterBusyException) throw e
                 lastError = e
                 if (attempt == 1) {
                     // Brief pause to let sleeping Wi-Fi printers (e.g. HP ENVY) wake up
@@ -279,6 +364,8 @@ class PrintJobOrchestrator(
 
     private companion object {
         const val TAG = "DadPrinter"
+        /** Long enough for another 1–3 page document, short enough for the 3-minute shortService budget */
+        const val BUSY_WAIT_MS = 75_000L
     }
 
     /** Aborts the IPP upload as soon as the print job is cancelled. */

@@ -21,7 +21,12 @@ Le 28/11/2026, une interrogation **en lecture seule** (`Get-Printer-Attributes` 
 - **Papier par défaut** : `iso_a4_210x297mm` (A4)
 - **Particularité observée sur le statut** :
   - `printer-state-reasons = spool-area-full-report` : suffixe `-report` purement informatif (ne bloque pas l'impression et ne doit pas afficher d'erreur à l'utilisateur).
-  - En état `processing` + `spool-area-full-report`, le firmware HP ENVY peut renvoyer `printer-is-accepting-jobs = false` tout en acceptant `Validate-Job` : `PrinterStatusTranslator` affiche donc un état calme *« Imprimante occupée »* sans bloquer l'utilisateur.
+  - En état `processing` + `spool-area-full-report`, le firmware HP ENVY renvoie `printer-is-accepting-jobs = false` : il accepte `Validate-Job` mais **refuse `Print-Job` (`server-error-busy`)**. `PrinterStatusTranslator` affiche *« Imprimante occupée »* et DadPrinter attend jusqu'à 75 s que l'autre document se termine avant d'envoyer le sien.
+- **Document coincé (constaté le 28/11/2026, firmware `VERBASPP1N003.2421A.00`)** :
+  - Un travail `application/PCLm` envoyé le 14/11 par le service d'impression intégré d'Android du Redmi (`job-originating-user-name = 25057RN09E`) est resté `processing` deux semaines avec `job-k-octets-processed = 0` et `job-impressions-completed = 0`. Pendant tout ce temps, l'imprimante semblait inactive mais refusait tout autre document.
+  - Le bouton « Débloquer l'imprimante » (`Cancel-Job` au nom du téléphone d'origine) **n'a pas libéré** l'imprimante (réponse non conservée) ; redémarrer le téléphone non plus. Seul un **arrêt/redémarrage de l'imprimante** a vidé la file.
+  - Après redémarrage : historique des travaux vidé, numéros repartant à 1, horloge revenue au `01/01/2014`. L'âge d'un travail se calcule donc avec l'horloge interne (`job-printer-up-time - time-at-creation`), jamais avec les dates.
+  - Opérations utiles annoncées : `Cancel-Job`, `Cancel-My-Jobs` (`job-ids-supported = true`), `Create-Job`, `Send-Document`, `Close-Job` ; `multiple-operation-time-out = 120` s (`process-job`).
 - **Validation IPPS réelle en lecture seule (`IppPrinterClient.validateJob`, 0 page imprimée)** :
   - Connexion `ipps://192.168.1.166:631/ipp/print` (TLS auto-signé TOFU) : **OK** ✅
   - `Validate-Job` accepté par la HP ENVY 5000 pour : **`image/pwg-raster` ✅**, **`image/urf` ✅**, **`application/PCLm` ✅**.

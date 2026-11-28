@@ -180,8 +180,48 @@ data class PrinterStatusReport(
     val detailFr: String,
     val rawState: String,
     val rawReasons: List<String>,
-    val inkLowWarning: Boolean = false
+    val inkLowWarning: Boolean = false,
+    /** Dead jobs blocking the printer (see [PrinterJobInfo.isStuck]): the UI offers "Débloquer l'imprimante" */
+    val stuckJobs: List<PrinterJobInfo> = emptyList()
 )
+
+/** A not-yet-completed job in the printer's own queue (IPP Get-Jobs). */
+data class PrinterJobInfo(
+    val id: Int,
+    val name: String,
+    /** RFC 8011 keyword: pending, pending-held, processing, processing-stopped… */
+    val state: String,
+    val originatingUserName: String?,
+    /** How long the job has existed, from the printer's own clock (null when it does not say) */
+    val ageSeconds: Long?,
+    val impressionsCompleted: Int,
+    /** When the job was created, if the printer reports date-time-at-creation */
+    val createdAtEpochMs: Long?
+) {
+    /**
+     * A job that has been "processing" for [STUCK_AFTER_SECONDS] without printing a single page is dead.
+     * Real case (HP ENVY 5000, Nov 2026): Android's built-in print service created a job, never sent the
+     * document, and the printer then refused every other document for two weeks while looking idle.
+     */
+    val isStuck: Boolean
+        get() = (state == "processing" || state == "processing-stopped") &&
+            impressionsCompleted == 0 &&
+            (ageSeconds ?: 0L) >= STUCK_AFTER_SECONDS
+
+    companion object {
+        const val STUCK_AFTER_SECONDS = 10L * 60L
+    }
+}
+
+/**
+ * Result of an attempt to remove stuck jobs. [steps] records each request and the printer's answer, for logcat:
+ * when the printer ignores the cancel (seen on HP ENVY 5000 firmware VERBASPP1N003.2421A), only a power cycle helps.
+ */
+data class UnblockOutcome(val freed: Boolean, val steps: List<String>)
+
+/** The printer refused a new job because it is busy (or blocked) with another one. */
+class PrinterBusyException(cause: Throwable? = null) :
+    IllegalStateException("L'imprimante n'accepte pas de nouveau document pour le moment", cause)
 
 data class PrintJobResult(
     val jobId: Int,

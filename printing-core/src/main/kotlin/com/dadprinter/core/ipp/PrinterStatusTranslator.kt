@@ -1,7 +1,11 @@
 package com.dadprinter.core.ipp
 
 import com.dadprinter.core.model.PrinterHealth
+import com.dadprinter.core.model.PrinterJobInfo
 import com.dadprinter.core.model.PrinterStatusReport
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Translates RFC 8011 IPP printer-state and printer-state-reasons into plain, friendly French.
@@ -86,6 +90,24 @@ object PrinterStatusTranslator {
                 inkLowWarning = false
             )
         }
+    }
+
+    /** The printer says "busy" but is actually blocked by dead jobs that will never print. */
+    fun stuckJobsReport(base: PrinterStatusReport, stuck: List<PrinterJobInfo>): PrinterStatusReport {
+        val oldest = stuck.first()
+        val name = oldest.name.trim().takeIf { it.isNotEmpty() }?.let { "« ${it.take(60)} »" } ?: "Un ancien document"
+        val sent = oldest.createdAtEpochMs?.let {
+            val local = Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())
+            " envoyé le ${local.format(DateTimeFormatter.ofPattern("dd/MM 'à' HH:mm"))}"
+        }.orEmpty()
+        val others = if (stuck.size > 1) " (et ${stuck.size - 1} autre${if (stuck.size > 2) "s" else ""})" else ""
+        return base.copy(
+            health = PrinterHealth.ERROR,
+            headlineFr = "Imprimante bloquée",
+            detailFr = "$name$sent$others est resté coincé dans l'imprimante sans jamais s'imprimer. " +
+                "Tant qu'il est là, elle refuse les nouveaux documents.",
+            stuckJobs = stuck
+        )
     }
 
     fun offlineReport(errorHint: String? = null): PrinterStatusReport = PrinterStatusReport(
