@@ -1,5 +1,29 @@
 <img src="assets/icon.svg" width="64" height="64" alt="">
 
-# dadprinter
+# DadPrinter
 
-Created in [T3 Code](https://t3.codes).
+Application Android d'impression **ultra-simple, sans publicité, sans abonnement et 100 % locale**, conçue pour permettre à n'importe qui (y compris des personnes peu à l'aise avec l'informatique) d'imprimer facilement sur des imprimantes Wi-Fi (HP, Canon, Epson, Brother, Samsung, etc.).
+
+## Fonctionnalités clés
+
+- **Partage façon « Contact »** : deux cibles directes **Imprimer — Noir & Blanc** et **Imprimer — Couleur** (Direct Share + double `activity-alias` garanti sur Redmi/MIUI/HyperOS).
+- **Menu « Imprimer » natif Android** (`PrintService`) depuis Chrome, Gmail, PDF, Galerie, etc.
+- **Accès partout** : écran d'accueil ultra-simple, *Ouvrir avec*, Widget écran d'accueil, Tuile Paramètres Rapides.
+- **Multi-formats** : PDF, Photos/Images (JPEG, PNG, WebP, HEIC…), Word (`.docx`), LibreOffice (`.odt`), Excel (`.xlsx`), `.rtf`, `.html`, `.txt`, `.csv`, `.md`.
+- **Compatibilité imprimantes HP & grand public** : IPP/IPPS avec encodage natif **PWG Raster**, **URF (AirPrint)**, **PCLm** et **PDF**, format **A4 par défaut** et gestion automatique du recto-verso.
+- **Choix du mode au partage** : confirmation sécurisée (aperçu + copies + bouton IMPRIMER) **ou** impression immédiate 1-clic (avec annulation 3 s), réglable par un interrupteur dans les Paramètres.
+
+## Documentation
+
+- [Spécifications fonctionnelles & techniques](docs/SPECS.md)
+- [Architecture technique](docs/ARCHITECTURE.md)
+- [Compatibilité Imprimantes & Android (MIUI/HyperOS)](docs/COMPATIBILITY.md)
+- [Journal d'avancement](docs/PROGRESS.md)
+
+## Compilation (Android SDK 35+, JDK 17)
+
+```bash
+export ANDROID_HOME=/home/paul/Android/Sdk
+./gradlew :printing-core:test
+./gradlew :app:assembleDebug
+```
