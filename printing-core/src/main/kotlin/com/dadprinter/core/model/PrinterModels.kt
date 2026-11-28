@@ -1,0 +1,151 @@
+package com.dadprinter.core.model
+
+enum class ColorMode(val ippValue: String, val labelFr: String) {
+    MONOCHROME("monochrome", "Noir & Blanc"),
+    COLOR("color", "Couleur")
+}
+
+enum class DuplexMode(val ippValue: String, val labelFr: String) {
+    ONE_SIDED("one-sided", "Recto seul"),
+    TWO_SIDED_LONG_EDGE("two-sided-long-edge", "Recto-verso (bord long)"),
+    TWO_SIDED_SHORT_EDGE("two-sided-short-edge", "Recto-verso (bord court)")
+}
+
+enum class BackSideTransform(val ippKeyword: String) {
+    NORMAL("normal"),
+    ROTATED("rotated"),
+    FLIPPED("flipped"),
+    MANUAL_TUMBLE("manual-tumble");
+
+    companion object {
+        fun fromIppKeyword(keyword: String?): BackSideTransform = when (keyword?.lowercase()) {
+            "rotated" -> ROTATED
+            "flipped" -> FLIPPED
+            "manual-tumble" -> MANUAL_TUMBLE
+            else -> NORMAL
+        }
+    }
+}
+
+enum class PrintDocumentFormat(val mimeType: String) {
+    PWG_RASTER("image/pwg-raster"),
+    URF("image/urf"),
+    PCLM("application/PCLm"),
+    PDF("application/pdf"),
+    JPEG("image/jpeg");
+
+    companion object {
+        fun fromMimeType(mime: String): PrintDocumentFormat? =
+            entries.firstOrNull { it.mimeType.equals(mime, ignoreCase = true) }
+    }
+}
+
+enum class DiscoverySource {
+    JMDNS,
+    NSD,
+    SUBNET_SCAN,
+    MANUAL_IP
+}
+
+data class DiscoveredPrinter(
+    val id: String,
+    val name: String,
+    val displayName: String,
+    val uri: String,
+    val host: String,
+    val port: Int,
+    val scheme: String,
+    val path: String,
+    val makeAndModel: String? = null,
+    val colorSupported: Boolean = true,
+    val duplexSupported: Boolean = false,
+    val discoverySource: DiscoverySource = DiscoverySource.JMDNS
+)
+
+data class PrinterCapabilities(
+    val printerUri: String,
+    val printerName: String,
+    val makeAndModel: String,
+    val supportedFormats: List<String>,
+    val colorSupported: Boolean,
+    val supportedColorModes: List<String>,
+    val supportedSides: List<String>,
+    val supportedResolutionsDpi: List<Int>,
+    val defaultMedia: String,
+    val supportedMedia: List<String>,
+    val pwgSheetBack: BackSideTransform = BackSideTransform.NORMAL,
+    val pwgColorTypes: List<String> = emptyList(),
+    val pclmSheetBack: BackSideTransform = BackSideTransform.NORMAL,
+    val pclmStripHeight: Int = 32,
+    val urfTokens: List<String> = emptyList(),
+    val acceptingJobs: Boolean = true,
+    val rawState: String = "idle",
+    val rawStateReasons: List<String> = emptyList()
+) {
+    val supportsDuplex: Boolean
+        get() = supportedSides.any { it.startsWith("two-sided") }
+
+    val urfSheetBack: BackSideTransform
+        get() = when {
+            urfTokens.any { it.equals("DM3", ignoreCase = true) } -> BackSideTransform.ROTATED
+            urfTokens.any { it.equals("DM2", ignoreCase = true) } -> BackSideTransform.FLIPPED
+            urfTokens.any { it.equals("DM4", ignoreCase = true) } -> BackSideTransform.MANUAL_TUMBLE
+            else -> BackSideTransform.NORMAL
+        }
+}
+
+data class PrintOptions(
+    val colorMode: ColorMode = ColorMode.MONOCHROME,
+    val copies: Int = 1,
+    val duplexMode: DuplexMode = DuplexMode.ONE_SIDED,
+    val mediaSize: String = PaperSize.A4.pwgMediaName,
+    val resolutionDpi: Int = 300,
+    val jobName: String = "Document DadPrinter"
+)
+
+data class PaperSize(
+    val pwgMediaName: String,
+    val widthMm: Int,
+    val heightMm: Int,
+    val widthPoints: Int,
+    val heightPoints: Int
+) {
+    fun widthPixels(dpi: Int): Int = ((widthPoints * dpi) / 72.0 + 0.5).toInt()
+    fun heightPixels(dpi: Int): Int = ((heightPoints * dpi) / 72.0 + 0.5).toInt()
+
+    companion object {
+        // Standard A4: 210x297mm = 595x842 pt -> 2480x3508 px at 300 DPI
+        val A4 = PaperSize(
+            pwgMediaName = "iso_a4_210x297mm",
+            widthMm = 210,
+            heightMm = 297,
+            widthPoints = 595,
+            heightPoints = 842
+        )
+    }
+}
+
+enum class PrinterHealth {
+    READY,
+    BUSY,
+    WARNING,
+    ERROR,
+    OFFLINE
+}
+
+data class PrinterStatusReport(
+    val health: PrinterHealth,
+    val headlineFr: String,
+    val detailFr: String,
+    val rawState: String,
+    val rawReasons: List<String>,
+    val inkLowWarning: Boolean = false
+)
+
+data class PrintJobResult(
+    val jobId: Int,
+    val jobUri: String?,
+    val state: String,
+    val statusMessageFr: String,
+    val selectedFormat: PrintDocumentFormat
+)
