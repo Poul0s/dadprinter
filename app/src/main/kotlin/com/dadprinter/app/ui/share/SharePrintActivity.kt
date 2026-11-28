@@ -247,10 +247,12 @@ private fun SharePrintSheet(
         }
     }
 
-    // Apply user's default duplex preference once loaded
-    LaunchedEffect(prefs?.defaultDuplexEnabled) {
-        if (prefs != null) {
-            duplexEnabled = prefs!!.defaultDuplexEnabled
+    // Apply user's default duplex preference and printer monochrome-only constraint once loaded
+    LaunchedEffect(prefs?.defaultDuplexEnabled, prefs?.savedPrinter?.colorSupported) {
+        val p = prefs ?: return@LaunchedEffect
+        duplexEnabled = p.defaultDuplexEnabled
+        if (p.savedPrinter?.colorSupported == false) {
+            selectedColor = ColorMode.MONOCHROME
         }
     }
 
@@ -409,10 +411,15 @@ private fun SharePrintSheet(
                             progress = currentJobState.progress,
                             printerName = currentPrefs.savedPrinter.displayName,
                             onClose = {
+                                if (currentJobState.progress !is PrintProgress.Success) {
+                                    preparedDoc?.cleanupTempFiles()
+                                }
                                 PrintJobForegroundService.clearActiveState()
                                 onClose()
                             },
                             onRetry = {
+                                countdownCancelled = true
+                                PrintJobForegroundService.clearActiveState()
                                 launchedJobToken = null
                             }
                         )

@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dadprinter.app.AppContainer
+import com.dadprinter.app.BuildConfig
 import com.dadprinter.app.data.AppPreferences
 import com.dadprinter.app.data.SavedPrinter
 import com.dadprinter.app.ui.theme.DadColors
@@ -318,7 +319,8 @@ fun SettingsScreen(
                             "• Word (.docx) et LibreOffice (.odt)\n" +
                             "• Tableurs Excel (.xlsx) et CSV (.csv)\n" +
                             "• Pages Web (.html), RTF (.rtf), Texte (.txt) et Markdown (.md)\n" +
-                            "• Format A4 automatique • 100 % local, sans pub",
+                            "• Format A4 automatique • 100 % local, sans pub\n" +
+                            "• Version : DadPrinter v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

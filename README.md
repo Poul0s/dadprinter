@@ -15,6 +15,7 @@ Application Android d'impression **ultra-simple, sans publicité, sans abonnemen
 
 ## Documentation
 
+- [Guide d'installation & utilisation](docs/USER_GUIDE.md)
 - [Spécifications fonctionnelles & techniques](docs/SPECS.md)
 - [Architecture technique](docs/ARCHITECTURE.md)
 - [Compatibilité Imprimantes & Android (MIUI/HyperOS)](docs/COMPATIBILITY.md)
@@ -24,6 +25,8 @@ Application Android d'impression **ultra-simple, sans publicité, sans abonnemen
 
 ```bash
 export ANDROID_HOME=/home/paul/Android/Sdk
-./gradlew :printing-core:test
-./gradlew :app:assembleDebug
+./gradlew :printing-core:test --no-daemon --max-workers=1
+./gradlew :app:assembleRelease --no-daemon --max-workers=1
 ```
+
+> La signature release lit `keystore.properties` à la racine du projet (ou les variables d'environnement `DADPRINTER_KEYSTORE_PATH`, `DADPRINTER_KEYSTORE_PASSWORD`, `DADPRINTER_KEY_ALIAS`, `DADPRINTER_KEY_PASSWORD`). Les fichiers `keystore/` et `keystore.properties` sont ignorés par Git.

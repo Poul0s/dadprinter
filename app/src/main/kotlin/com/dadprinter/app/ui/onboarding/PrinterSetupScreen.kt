@@ -54,7 +54,9 @@ import com.dadprinter.app.data.SavedPrinter
 import com.dadprinter.app.ui.theme.DadColors
 import com.dadprinter.app.util.OemCompatHelper
 import com.dadprinter.core.model.DiscoveredPrinter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +74,7 @@ fun PrinterSetupScreen(
     var discoveredPrinters by remember { mutableStateOf<List<DiscoveredPrinter>>(emptyList()) }
     var isScanning by remember { mutableStateOf(true) }
     var configuredPrinter by remember { mutableStateOf<SavedPrinter?>(null) }
+    var selectingPrinterId by remember { mutableStateOf<String?>(null) }
     var showManualIp by remember { mutableStateOf(false) }
     var manualIpInput by remember { mutableStateOf("") }
     var manualError by remember { mutableStateOf<String?>(null) }
@@ -290,23 +293,33 @@ fun PrinterSetupScreen(
                     discoveredPrinters.forEach { printer ->
                         DiscoveredPrinterCard(
                             printer = printer,
+                            isSelecting = selectingPrinterId == printer.id,
+                            enabled = selectingPrinterId == null,
                             onSelect = {
+                                if (selectingPrinterId != null) return@DiscoveredPrinterCard
                                 scope.launch {
-                                    // Enrich capabilities before saving so color & duplex are accurate
-                                    val enriched = runCatching {
-                                        val caps = container.ippClient.getCapabilities(printer.uri)
-                                        printer.copy(
-                                            makeAndModel = caps.makeAndModel,
-                                            colorSupported = caps.colorSupported,
-                                            duplexSupported = caps.supportsDuplex
-                                        )
-                                    }.getOrDefault(printer)
+                                    selectingPrinterId = printer.id
+                                    try {
+                                        // Enrich capabilities off the main thread so color, duplex & TLS TOFU are ready
+                                        val enriched = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val caps = container.ippClient.getCapabilities(printer.uri)
+                                                printer.copy(
+                                                    makeAndModel = caps.makeAndModel,
+                                                    colorSupported = caps.colorSupported,
+                                                    duplexSupported = caps.supportsDuplex
+                                                )
+                                            }.getOrDefault(printer)
+                                        }
 
-                                    container.preferencesRepository.savePrinter(enriched)
-                                    val savedNow = container.preferencesRepository.getCurrentPreferences().savedPrinter
-                                    container.directShareManager.publishShareContacts(savedNow)
-                                    com.dadprinter.app.widget.DadPrinterWidgetReceiver.refreshAll(context)
-                                    configuredPrinter = savedNow
+                                        container.preferencesRepository.savePrinter(enriched)
+                                        val savedNow = container.preferencesRepository.getCurrentPreferences().savedPrinter
+                                        container.directShareManager.publishShareContacts(savedNow)
+                                        com.dadprinter.app.widget.DadPrinterWidgetReceiver.refreshAll(context)
+                                        configuredPrinter = savedNow
+                                    } finally {
+                                        selectingPrinterId = null
+                                    }
                                 }
                             }
                         )
@@ -408,10 +421,13 @@ fun PrinterSetupScreen(
 @Composable
 private fun DiscoveredPrinterCard(
     printer: DiscoveredPrinter,
+    isSelecting: Boolean,
+    enabled: Boolean,
     onSelect: () -> Unit
 ) {
     Card(
         onClick = onSelect,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -451,11 +467,18 @@ private fun DiscoveredPrinterCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                text = "Choisir",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+            if (isSelecting) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.5.dp
+                )
+            } else {
+                Text(
+                    text = "Choisir",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }

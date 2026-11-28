@@ -6,7 +6,9 @@ Ce guide explique comment installer **DadPrinter** sur un téléphone Android (n
 
 ## 1. Installation initiale (à faire une seule fois)
 
-1. Installez l'APK **DadPrinter** sur le téléphone.
+1. Transférez le fichier **`DadPrinter-v1.0.0-release.apk`** (2,4 Mo, version release signée) sur le téléphone (câble USB, transfert local ou clé USB) puis touchez-le pour l'installer.
+   - *Sous Redmi / MIUI / HyperOS, Android peut demander d'autoriser « Installer des applis inconnues » depuis votre gestionnaire de fichiers — c'est normal pour un APK hors Play Store.*
+   - *Comme il s'agit d'une vraie version release signée avec un keystore persistant, toutes les futures mises à jour de DadPrinter s'installeront directement par-dessus sans jamais perdre l'imprimante ni les réglages.*
 2. Vérifiez que le téléphone et l'imprimante (ex. **HP ENVY 5000**) sont connectés au **même réseau Wi-Fi**.
 3. Ouvrez **DadPrinter** : l'application recherche automatiquement les imprimantes sur le réseau (2 à 10 secondes).
    - Si elle n'apparaît pas (box ou répéteur bloquant le multicast), appuyez sur **« Imprimante introuvable ? Ajouter par adresse IP »** et saisissez l'IP (ex. `192.168.1.42`).

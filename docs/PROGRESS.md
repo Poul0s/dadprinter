@@ -13,7 +13,8 @@ Ce fichier trace l'état exact du projet phase par phase pour permettre une repr
 | **Phase 2 — Couche Android (Découverte, Rendu, DataStore)** | ✅ Terminée | `HybridPrinterDiscovery` (JmDNS + NsdManager + scan LAN /24 + IP manuelle), `DocumentRenderEngine` + `RichDocumentPdfRenderer` (A4 vectoriel), `PrinterPreferencesRepository` (DataStore + TOFU + historique) |
 | **Phase 3 — UI ultra-simple & Paramètres** | ✅ Terminée | `PrinterSetupScreen`, `HomeScreen`, `SharePrintActivity` (mode confirmation + toggle **On/Off 1-clic immédiat**), `SettingsScreen` + aide dédiée Redmi/MIUI/HyperOS |
 | **Phase 4 — « Accès partout »** | ✅ Terminée | 2 contacts Direct Share (`Imprimer N&B` / `Imprimer Couleur`), 2 `<activity-alias>` secours MIUI, `DadPrinterPrintService`, `PrintJobForegroundService` (`shortService`), Widget Glance, Tuile Paramètres Rapides, `ACTION_VIEW` |
-| **Phase 5 — Build APK & Vérification réelle** | ✅ Terminée | `app-debug.apk` compilé, installé & vérifié sans crash sur émulateur Android 11 (`redroid11`) + validation IPPS en lecture seule (`Validate-Job` : PWG ✅, URF ✅, PCLm ✅) contre la vraie **HP ENVY 5000 series** du réseau |
+| **Phase 5 — Build Debug & Vérification initiale** | ✅ Terminée | Validation IPPS lecture seule (`Validate-Job` : PWG ✅, URF ✅, PCLm ✅) contre la vraie **HP ENVY 5000 series** + premier test émulateur Android 11 |
+| **Phase 6 — Release signée `v1.0.0` (R8 + audit pré-release)** | ✅ Terminée | Corrections d'audit pré-release, keystore RSA-4096 persistant (hors Git), minification R8 + shrink ressources (**2,4 Mo**), signature APK v2+v3 vérifiée, installation & tests complets sans crash sur émulateur Android 11 |
 
 ---
 
@@ -62,9 +63,24 @@ Ce fichier trace l'état exact du projet phase par phase pour permettre une repr
   - `cmd package query-activities SEND application/pdf` : `ShareBwAlias` et `ShareColorAlias` bien résolus
   - `dumpsys print` : `DadPrinterPrintService` bien enregistré.
 
+### 28/11/2026 — Phase 6 : Vraie Release signée `v1.0.0` (prête pour installation définitive sur Redmi)
+- **Correctifs d'audit pré-release** :
+  - `PrinterSetupScreen` : déport de `ippClient.getCapabilities(...)` sur `Dispatchers.IO` lors de la sélection d'imprimante + protection anti-double-clic avec indicateur visuel.
+  - `PrintJobForegroundService` + `SharePrintActivity` : conservation des fichiers temporaires en cas d'échec pour que le bouton **Réessayer** fonctionne sans perdre le document, et ajout de `onTimeout(startId)` pour la conformité `shortService` Android 14/15.
+  - `SharePrintActivity` : forçage visuel en Noir & Blanc si l'imprimante configurée est monochrome uniquement.
+  - `MainActivity` : réinitialisation explicite du mode N&B lors du choix document depuis l'écran d'accueil.
+  - `SettingsScreen` : affichage de la version installée (`DadPrinter v1.0.0`).
+- **Build Release signé + R8** :
+  - `versionCode = 1`, `versionName = "1.0.0"`, `isMinifyEnabled = true`, `isShrinkResources = true`, `isDebuggable = false`.
+  - Règles ProGuard/R8 complètes (`app/proguard-rules.pro`) préservant `de.gmuth.**`, `javax.jmdns.**`, les enums `com.dadprinter.**` et le widget Glance.
+  - Keystore PKCS12 RSA-4096 généré hors Git (`keystore/dadprinter-release.jks` + `keystore.properties`, validité 10 000 jours) pour garantir les futures mises à jour sur place sans désinstaller l'app ni perdre les réglages.
+  - **Taille finale APK** : **2,4 Mo** (contre 13 Mo en debug).
+  - **Vérification `apksigner`** : schémas **v2 + v3 valides**, certificat `CN=DadPrinter` (`SHA-256: 4a71592e...313c5`).
+  - **Test réel de l'APK release minifié sur émulateur Android 11** : installation propre sans flag `DEBUGGABLE`, démarrage à froid en 509 ms, partage PDF vers `ShareBwAlias` (29 ms), partage DOCX vers `ShareColorAlias` (50 ms), contacts Direct Share + PrintService + Widget Glance tous actifs, **0 crash / 0 erreur R8** dans `logcat`.
+
 ---
 
-## Prochaines étapes (v0.2 / Ajustements sur Redmi & HP)
-1. Tester l'APK directement sur le **Redmi** du foyer (partage depuis WhatsApp/Gmail + test réel d'une page de test sur la **HP ENVY 5000**).
-2. Ajuster si besoin l'ergonomie (taille boutons, délai du mode 1-clic, rendu de documents DOCX/XLSX complexes).
-3. Évolutions possibles : fallback RAW Socket 9100 (très vieilles imprimantes sans IPP), multi-imprimantes, build release minifié R8 (~5 Mo) signé.
+## Prochaines étapes (v1.1 / Ajustements après test sur Redmi & HP)
+1. Installer `releases/DadPrinter-v1.0.0-release.apk` sur le **Redmi** du foyer, configurer la **HP ENVY 5000** et imprimer une vraie page de test + un partage depuis WhatsApp/Gmail.
+2. Ajuster si besoin l'ergonomie (taille boutons, délai du mode 1-clic, rendu de documents DOCX/XLSX complexes) — les futures versions (`versionCode = 2+`) se mettront à jour directement par-dessus `v1.0.0` grâce au même keystore.
+3. Évolutions possibles : fallback RAW Socket 9100 (très vieilles imprimantes sans IPP), multi-imprimantes, impression de texte/liens web partagés, USB OTG.

@@ -10,3 +10,8 @@
 **/build/
 *.keystore
 *.jks
+*.p12
+keystore/
+keystore.properties
+dist/
+releases/

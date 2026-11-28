@@ -91,6 +91,7 @@ class PrintJobForegroundService : Service() {
         )
 
         currentJob = serviceScope.launch {
+            var succeeded = false
             try {
                 val finalState = app.container.orchestrator.printPreparedDocument(
                     printer = payload.printer,
@@ -105,16 +106,28 @@ class PrintJobForegroundService : Service() {
                     updateNotification(payload.prepared.displayName, payload.printer.displayName, progress)
                 }
 
-                app.container.directShareManager.reportUsed(payload.options.colorMode)
+                succeeded = finalState is PrintProgress.Success
+                if (succeeded) {
+                    app.container.directShareManager.reportUsed(payload.options.colorMode)
+                }
                 postCompletionNotification(payload.prepared.displayName, finalState)
             } finally {
-                payload.prepared.cleanupTempFiles()
+                if (succeeded || payload.cleanupOnFailure) {
+                    payload.prepared.cleanupTempFiles()
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf(startId)
             }
         }
 
         return START_NOT_STICKY
+    }
+
+    override fun onTimeout(startId: Int) {
+        // Android 14+ shortService safety timeout: stop cleanly instead of triggering a system ANR
+        currentJob?.cancel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
     }
 
     override fun onDestroy() {
@@ -224,7 +237,8 @@ class PrintJobForegroundService : Service() {
         private data class PendingPrintPayload(
             val printer: SavedPrinter,
             val prepared: PreparedPrintDocument,
-            val options: PrintOptions
+            val options: PrintOptions,
+            val cleanupOnFailure: Boolean
         )
 
         private val pendingPayloads = ConcurrentHashMap<String, PendingPrintPayload>()
@@ -239,10 +253,11 @@ class PrintJobForegroundService : Service() {
             context: Context,
             printer: SavedPrinter,
             prepared: PreparedPrintDocument,
-            options: PrintOptions
+            options: PrintOptions,
+            cleanupOnFailure: Boolean = false
         ): String {
             val token = prepared.id
-            pendingPayloads[token] = PendingPrintPayload(printer, prepared, options)
+            pendingPayloads[token] = PendingPrintPayload(printer, prepared, options, cleanupOnFailure)
             val intent = Intent(context, PrintJobForegroundService::class.java).apply {
                 putExtra(EXTRA_JOB_TOKEN, token)
             }

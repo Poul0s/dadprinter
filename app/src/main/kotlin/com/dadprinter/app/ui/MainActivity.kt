@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
                         MainRoute.HOME -> HomeScreen(
                             container = app.container,
                             prefs = currentPrefs,
-                            onPickDocument = { launchDocumentPicker() },
+                            onPickDocument = { launchDocumentPicker(ColorMode.MONOCHROME) },
                             onPickPhoto = { launchPhotoPicker() },
                             onPrintTestPage = { savedPrinter -> printTestPage(app, savedPrinter) },
                             onOpenSettings = { route = MainRoute.SETTINGS },
@@ -197,7 +197,8 @@ class MainActivity : ComponentActivity() {
                         colorMode = colorMode,
                         copies = 1,
                         jobName = "Page de test DadPrinter"
-                    )
+                    ),
+                    cleanupOnFailure = true
                 )
             }.onFailure { err ->
                 Toast.makeText(
