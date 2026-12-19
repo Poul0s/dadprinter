@@ -4,140 +4,153 @@
 
 # DadPrinter
 
-**Imprimer sur Android aussi simplement qu'envoyer un message à un contact.**
+**Printing on Android made as simple as sending a message to a contact.**
 
-*Ultra-simple · Sans publicité · Sans compte · 100 % réseau local Wi-Fi*
+*Dead simple · Ad-free · No account · 100% local Wi-Fi*
 
 ![Version](https://img.shields.io/badge/version-1.1.2-1D4ED8?style=flat-square)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
-![Protocoles](https://img.shields.io/badge/IPP%20%2F%20IPPS-PWG%20%C2%B7%20URF%20%C2%B7%20PCLm%20%C2%B7%20PDF-0F766E?style=flat-square)
-![APK](https://img.shields.io/badge/APK%20Release-~2%2C4%20Mo-334155?style=flat-square)
+![Protocols](https://img.shields.io/badge/IPP%20%2F%20IPPS-PWG%20%C2%B7%20URF%20%C2%B7%20PCLm%20%C2%B7%20PDF-0F766E?style=flat-square)
+![APK](https://img.shields.io/badge/Release%20APK-~2.4%20MB-334155?style=flat-square)
 
-[Guide d'utilisation](docs/USER_GUIDE.md) · [Spécifications](docs/SPECS.md) · [Architecture](docs/ARCHITECTURE.md) · [Compatibilité](docs/COMPATIBILITY.md) · [Avancement](docs/PROGRESS.md)
+[Download APK (GitHub)](https://github.com/Poul0s/dadprinter/releases/latest) · [Download APK (Forgejo)](https://git.psalame.fr/psalame/dadprinter/releases) · [Architecture](docs/ARCHITECTURE.md) · [Compatibility](docs/COMPATIBILITY.md)
 
 </div>
 
 ---
 
-## Pourquoi DadPrinter ?
+## Why DadPrinter?
 
-Imprimer un PDF reçu sur WhatsApp, une photo ou un document Word depuis un smartphone Android tourne souvent au casse-tête : applications constructeurs remplies de comptes obligatoires, publicités, menus cachés, format *US Letter* par défaut ou impressions bloquées sans explication.
+Printing a PDF from WhatsApp, a photo, or a Word document on Android is still far too painful: bloated OEM apps with forced accounts, ads, buried menus, US Letter defaults on European printers, and silent failures with cryptic messages.
 
-**DadPrinter** règle tout cela d'un coup :
-- **Pensée pour tout le monde** (parents, seniors, usage quotidien) : gros boutons lisibles (compatibles grandes polices jusqu'à 145 %+), zéro jargon technique, messages d'erreur traduits en actions concrètes en français.
-- **Zéro cloud, zéro pub, zéro pistage** : aucune permission GPS, aucun accès global au stockage, tout reste sur votre Wi-Fi local.
-- **Compatible avec les imprimantes Wi-Fi grand public** : HP (ENVY, DeskJet, OfficeJet, Smart Tank, LaserJet), Canon (PIXMA, MAXIFY, i-SENSYS), Epson (EcoTank, WorkForce), Brother, Samsung, Xerox, Lexmark, Kyocera…
+**DadPrinter** fixes that:
+- **Built for everyone** (parents, seniors, everyday users): large high-contrast buttons (tested with 145%+ font scaling), zero network jargon, and clear actionable messages *(app UI is currently in French)*.
+- **Zero cloud, zero ads, zero tracking**: no location permission, no broad storage access — everything stays on your local Wi-Fi network.
+- **Broad Wi-Fi printer support**: HP (ENVY, DeskJet, OfficeJet, Smart Tank, LaserJet), Canon (PIXMA, MAXIFY, i-SENSYS), Epson (EcoTank, WorkForce), Brother, Samsung, Xerox, Lexmark, Kyocera, and other IPP/AirPrint/Mopria printers.
 
 ---
 
-## Imprimer depuis partout
+## Download & Install
 
-Une fois l'imprimante configurée (découverte automatique en quelques secondes), DadPrinter s'intègre à **7 endroits** sur Android :
+Grab the signed release APK (~2.4 MB) directly from the Releases page:
 
-| Point d'accès | Utilisation |
+- **GitHub Releases**: https://github.com/Poul0s/dadprinter/releases/latest
+- **Forgejo Releases**: https://git.psalame.fr/psalame/dadprinter/releases
+
+1. Download `DadPrinter-v1.1.2-release.apk` on your Android 8.0+ phone and install it *(allow "Install unknown apps" if prompted)*.
+2. Connect your phone and printer to the **same Wi-Fi network**, then open **DadPrinter** — it discovers printers automatically (with manual IP entry as a fallback).
+3. Tap your printer, print a test page, and optionally enable **DadPrinter** in Android's *Print Services* settings.
+
+---
+
+## Print from Anywhere (7 Entry Points)
+
+Once your printer is set up, DadPrinter is accessible everywhere across Android:
+
+| Entry Point | How it works |
 | :--- | :--- |
-| **Partage façon « Contact »** *(Direct Share)* | Deux cibles dédiées **Imprimer N&B** et **Imprimer Couleur** directement dans la feuille de partage (WhatsApp, Gmail, Fichiers, Galerie…). |
-| **Double icône de secours** *(MIUI / HyperOS)* | Deux `<activity-alias>` distincts garantissent la présence des boutons **Imprimer N&B** et **Imprimer Couleur** même sur Xiaomi / Redmi / POCO. |
-| **Menu « Imprimer » natif Android** | Service `PrintService` intégré dans Chrome, Gmail, lecteurs PDF et Galerie, avec **A4 pré-réglé par défaut**. |
-| **Écran d'accueil de l'application** | État de l'imprimante en un coup d'œil, **Page de test**, deux gros boutons (*Imprimer un document* / *Imprimer une photo*) et historique récent. |
-| **Ouvrir avec DadPrinter** | Directement depuis *Téléchargements* ou n'importe quel gestionnaire de fichiers (`ACTION_VIEW`). |
-| **Widget écran d'accueil** | Widget Jetpack Glance pour lancer une impression en un tap depuis l'écran d'accueil. |
-| **Tuile Paramètres Rapides** | Accès direct depuis le volet déroulant d'Android (`TileService`). |
+| **Contact-style Direct Share** | Two dedicated share targets — **Print B&W** and **Print Color** — right inside the Android share sheet (WhatsApp, Gmail, Files, Gallery…). |
+| **Dual fallback icons (MIUI / HyperOS)** | Two `<activity-alias>` entries guarantee both **B&W** and **Color** print buttons appear even on Xiaomi / Redmi / POCO devices that hide Direct Share. |
+| **Native Android Print menu** | Full `PrintService` integration for Chrome, Gmail, PDF viewers, and Gallery with **A4 set as default**. |
+| **Main App Home Screen** | At-a-glance printer status, **Test Page**, two oversized buttons (*Print Document* / *Print Photo*), and recent print history. |
+| **Open with DadPrinter** | Open PDFs, images, and Office files straight from *Downloads* or any file manager (`ACTION_VIEW`). |
+| **Home Screen Widget** | Jetpack Glance widget for one-tap printing right from the home screen. |
+| **Quick Settings Tile** | Launch printing directly from the Android notification shade (`TileService`). |
 
-### Deux modes au partage (réglables dans les Paramètres)
+### Two Share Modes (Switchable in Settings)
 
-- **Mode Confirmation sécurisée *(par défaut)*** : affiche un aperçu de la première page, le nombre de pages, le choix *Noir & Blanc / Couleur*, le nombre de copies, le recto-verso et un grand bouton **IMPRIMER**.
-- **Mode 1-clic immédiat** : déclenche l'impression dès le tap sur le contact, avec un compte à rebours visible de **3 secondes** et un gros bouton **Annuler**.
+- **Safe Confirmation Mode *(default)***: shows a first-page preview, page count, B&W / Color toggle, copy counter, duplex toggle, and a large **PRINT** button.
+- **Instant 1-Click Mode**: starts printing immediately after tapping the share target, with a visible **3-second countdown** and a large **Cancel** button.
 
 ---
 
-## Formats supportés
+## Supported Formats
 
-DadPrinter détecte les fichiers par leurs **magic bytes** et leur structure interne (utile quand WhatsApp ou MIUI envoie `*/*` ou `application/octet-stream`). Tous les parseurs bureautiques sont écrits en **pur Kotlin**, sans dépendance lourde (~2,4 Mo l'APK final).
+DadPrinter detects files by inspecting **magic bytes** and internal archive structure (essential when WhatsApp or MIUI shares files as `*/*` or `application/octet-stream`). All Office parsers are written in **pure Kotlin** with zero heavy dependencies (~2.4 MB final APK).
 
-| Catégorie | Extensions | Détails du rendu |
+| Category | Extensions | Rendering Details |
 | :--- | :--- | :--- |
-| **PDF** | `.pdf` | Rendu natif `PdfRenderer` 300 DPI (ou envoi PDF direct selon imprimante) |
-| **Photos & Images** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.bmp`, `.heic` | Orientation EXIF automatique, cadrage propre sur A4 (1 photo par page en partage multiple) |
-| **Microsoft Word** | `.docx`, `.doc` *(97-2003)* | Titres, styles, listes, tableaux, sauts de page, images embarquées (`.docx`) |
-| **Microsoft Excel** | `.xlsx`, `.xls` *(BIFF8)* | Feuilles visibles, résultats de formules, formatage à la française (`28/11/2026`, `12,5 %`, `1 290,75 €`) |
-| **PowerPoint** | `.pptx`, `.ppt` *(97-2003)* | Une page par diapositive : titres, puces, zones de texte, tableaux, images (`.pptx`) |
-| **LibreOffice** | `.odt` | Titres, styles, listes, tableaux, images embarquées |
-| **Texte & Web** | `.rtf`, `.html`, `.htm`, `.md`, `.csv`, `.txt` | Mise en forme RTF/HTML, tableaux CSV, titres/listes Markdown, texte brut |
+| **PDF** | `.pdf` | Native `PdfRenderer` at 300 DPI (or direct PDF passthrough when preferred) |
+| **Photos & Images** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.bmp`, `.heic` | Automatic EXIF orientation, clean A4 fitting (1 photo per page on multi-share) |
+| **Microsoft Word** | `.docx`, `.doc` *(97–2003)* | Headings, styles, lists, tables, page breaks, embedded images (`.docx`) |
+| **Microsoft Excel** | `.xlsx`, `.xls` *(BIFF8)* | Visible sheets, cached formula results, locale-friendly dates, percentages & currency |
+| **PowerPoint** | `.pptx`, `.ppt` *(97–2003)* | One page per slide: titles, bullets, text boxes, tables, images (`.pptx`) |
+| **LibreOffice** | `.odt` | Headings, styles, lists, tables, embedded images |
+| **Text & Web** | `.rtf`, `.html`, `.htm`, `.md`, `.csv`, `.txt` | Formatted RTF/HTML, CSV tables, Markdown headings/lists, plain text |
 
 ---
 
-## Fiabilité & Compatibilité imprimantes
+## Real-World Reliability & Printer Engine
 
-- **Protocoles IPP 1.1/2.0 & IPPS (TLS TOFU)** : mémorisation sécurisée de l'empreinte des certificats auto-signés utilisés par la majorité des imprimantes domestiques.
-- **Négociation automatique & encodeurs natifs basse mémoire** :
-  - **`image/pwg-raster`** (Mopria / IPP Everywhere) — vrai monochrome `sgray_8` (zéro encre couleur gaspillée) ou `srgb_8`, compression PackBits
+- **IPP 1.1/2.0 & IPPS (TLS TOFU)**: Trust-On-First-Use certificate fingerprint pinning for the self-signed TLS certificates used by home printers.
+- **Automatic format negotiation & streaming low-memory encoders**:
+  - **`image/pwg-raster`** (Mopria / IPP Everywhere) — true `sgray_8` monochrome (zero color ink wasted) or `srgb_8`, PackBits compression
   - **`image/urf`** (Apple AirPrint UNIRAST)
-  - **`application/PCLm`** (HP / Mopria, bandes Flate nettes pour le texte)
+  - **`application/PCLm`** (HP / Mopria, lossless Flate strips for crisp text)
   - **`application/pdf`** & **`image/jpeg`**
-  - Format **A4 par défaut** (`iso_a4_210x297mm`) et gestion exacte du **recto-verso** selon les règles CUPS (`rotated`, `flipped`, `manual-tumble`).
-- **Imprimante retrouvée automatiquement si son IP change** : identifiée par son `printer-uuid`, DadPrinter la relocalise via mDNS + scan local sans jamais la confondre avec une autre imprimante du même modèle.
-- **Imprimante occupée ou bloquée** : détecte les travaux coincés dans la file, propose un bouton **Débloquer l'imprimante** (ou des consignes claires si un redémarrage matériel s'impose) et patiente automatiquement quand elle termine un autre document.
-- **Envoi fiable sans double impression** : maintient le téléphone et le Wi-Fi éveillés pendant l'envoi (`WAKE_LOCK` + `WifiLock`), annule un envoi coupé en cours de route, et vérifie la file de l'imprimante (`Get-Jobs`) en cas de réponse tardive afin de **ne jamais imprimer deux fois le même document**.
+  - **A4 default** (`iso_a4_210x297mm`) and CUPS-compliant **duplex back-side transforms** (`rotated`, `flipped`, `manual-tumble`).
+- **Automatic printer relocation on IP change**: tracks each printer's `printer-uuid` and automatically rediscovers it via mDNS + local subnet scan when DHCP assigns a new IP — never confusing it with another printer of the same model.
+- **Stuck & busy printer handling**: detects stale processing jobs blocking the printer queue, offers a **Unblock Printer** action (or clear power-cycle guidance when the firmware refuses cancellation), and automatically waits when the printer is busy finishing another job.
+- **No duplicate prints**: keeps CPU and Wi-Fi awake during upload (`WAKE_LOCK` + `WifiLock`), cancels partial jobs if an upload is interrupted, and queries the printer's job queue/history (`Get-Jobs`) if a `Print-Job` response times out — never blindly sending the same document twice.
 
 ---
 
 ## Architecture
 
-Le projet est découpé en **2 modules Gradle** pour garder le moteur d'impression et les parseurs 100 % indépendants d'Android et couverts par des tests unitaires JVM rapides :
+The repository is split into **two Gradle modules** so the entire IPP client, raster encoders, and document parsers stay Android-free and fast to unit-test on the JVM:
 
 ```mermaid
 flowchart LR
-    A["Entrée<br/>Partage · PrintService · App · Widget · Tuile"] --> B["Détection Magic Bytes<br/>& Copie locale"]
+    A["Entry Point<br/>Share · PrintService · App · Widget · Tile"] --> B["Magic-Byte Detection<br/>& Local Cache Copy"]
     B -->|PDF| D["PdfRenderer<br/>(A4 · 300 DPI)"]
     B -->|Images| E["ImageDecoder + EXIF<br/>(A4 · 300 DPI)"]
-    B -->|DOCX/DOC · XLSX/XLS<br/>PPTX/PPT · ODT · RTF/HTML/TXT| C["Parseurs pur Kotlin<br/>(:printing-core)"]
-    C --> F["RichDocumentPdfRenderer<br/>(PDF A4 vectoriel)"]
+    B -->|DOCX/DOC · XLSX/XLS<br/>PPTX/PPT · ODT · RTF/HTML/TXT| C["Pure Kotlin Parsers<br/>(:printing-core)"]
+    C --> F["RichDocumentPdfRenderer<br/>(Vector A4 PDF)"]
     F --> D
     D --> G{"FormatNegotiator"}
     E --> G
-    G -->|PWG / URF / PCLm / PDF| H["Encodeurs Streaming<br/>+ Recto-Verso"]
+    G -->|PWG / URF / PCLm / PDF| H["Streaming Encoders<br/>+ Duplex Flip"]
     H --> I["IppPrinterClient<br/>(IPP / IPPS · TOFU)"]
-    I --> J["Imprimante Wi-Fi"]
+    I --> J["Wi-Fi Printer"]
 ```
 
 ```text
 dadprinter/
-├── printing-core/   # Librairie Kotlin pur JVM : IPP/IPPS, encodeurs PWG/URF/PCLm, parseurs bureautiques, tests mock IPP
-├── app/             # Application Android (Jetpack Compose, Material 3, PrintService, Direct Share, Glance Widget, Tile)
-└── docs/            # Guide utilisateur, spécifications, architecture, matrice de compatibilité et journal de versions
+├── printing-core/   # Pure Kotlin JVM library: IPP/IPPS client, PWG/URF/PCLm encoders, Office parsers, mock IPP tests
+├── app/             # Android app (Jetpack Compose, Material 3, PrintService, Direct Share, Glance Widget, Quick Tile)
+└── docs/            # User guide, specs, architecture, compatibility matrix & changelog (French)
 ```
 
 ---
 
-## Compilation & Tests
+## Building & Testing
 
-### Prérequis
+### Requirements
 - **JDK 17**
-- **Android SDK 35+** (`ANDROID_HOME` configuré ou `sdk.dir` dans `local.properties`)
+- **Android SDK 35+** (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
 
-### Commandes
+### Commands
 
 ```bash
-# Lancer les tests unitaires du moteur d'impression et des parseurs (JVM, sans émulateur)
+# Run unit & mock IPP server tests (pure JVM, no emulator needed)
 ./gradlew :printing-core:test --no-daemon
 
-# Compiler l'APK Debug
+# Build Debug APK
 ./gradlew :app:assembleDebug --no-daemon
 
-# Compiler l'APK Release (minifié R8, ~2,4 Mo)
+# Build Release APK (R8 minified, ~2.4 MB)
 ./gradlew :app:assembleRelease --no-daemon
 ```
 
-> **Signature Release** : l'étape `assembleRelease` lit `keystore.properties` à la racine du projet (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) ou les variables d'environnement `DADPRINTER_KEYSTORE_PATH`, `DADPRINTER_KEYSTORE_PASSWORD`, `DADPRINTER_KEY_ALIAS` et `DADPRINTER_KEY_PASSWORD`. Les répertoires `keystore/`, `releases/` et `keystore.properties` sont ignorés par Git.
+> **Release Signing**: `assembleRelease` reads `keystore.properties` at the project root (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) or the environment variables `DADPRINTER_KEYSTORE_PATH`, `DADPRINTER_KEYSTORE_PASSWORD`, `DADPRINTER_KEY_ALIAS`, and `DADPRINTER_KEY_PASSWORD`. `keystore/`, `releases/`, and `keystore.properties` are gitignored.
 
 ---
 
-## Documentation
+## Documentation *(FR)*
 
-- [Guide d'installation & d'utilisation](docs/USER_GUIDE.md) *(incluant les réglages Xiaomi / Redmi MIUI & HyperOS)*
-- [Spécifications fonctionnelles & techniques](docs/SPECS.md)
-- [Architecture technique](docs/ARCHITECTURE.md)
-- [Compatibilité Imprimantes & Android](docs/COMPATIBILITY.md)
-- [Journal d'avancement & versions](docs/PROGRESS.md)
+- [User & Installation Guide (FR)](docs/USER_GUIDE.md) *(including Xiaomi / Redmi MIUI & HyperOS tips)*
+- [Functional & Technical Specifications (FR)](docs/SPECS.md)
+- [Technical Architecture (FR)](docs/ARCHITECTURE.md)
+- [Printer & Android Compatibility Matrix (FR)](docs/COMPATIBILITY.md)
+- [Progress & Changelog (FR)](docs/PROGRESS.md)
