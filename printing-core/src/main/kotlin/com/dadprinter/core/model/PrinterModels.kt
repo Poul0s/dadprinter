@@ -223,10 +223,19 @@ data class UnblockOutcome(val freed: Boolean, val steps: List<String>)
 class PrinterBusyException(cause: Throwable? = null) :
     IllegalStateException("L'imprimante n'accepte pas de nouveau document pour le moment", cause)
 
+/**
+ * The whole document was sent, then the connection failed before the printer answered, and the printer does not
+ * list the job: it may or may not print. Sending it again could print it twice, so the user is asked to check.
+ */
+class PrintOutcomeUnknownException(cause: Throwable) :
+    IllegalStateException("L'imprimante n'a pas confirmé la réception du document", cause)
+
 data class PrintJobResult(
     val jobId: Int,
     val jobUri: String?,
     val state: String,
     val statusMessageFr: String,
-    val selectedFormat: PrintDocumentFormat
+    val selectedFormat: PrintDocumentFormat,
+    /** The printer's answer to Print-Job was lost or late, but the printer lists the job in its queue or history */
+    val confirmedByJobList: Boolean = false
 )

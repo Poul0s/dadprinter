@@ -18,6 +18,7 @@ import com.dadprinter.core.model.PaperSize
 import com.dadprinter.core.model.PrintDocumentFormat
 import com.dadprinter.core.model.PrintJobResult
 import com.dadprinter.core.model.PrintOptions
+import com.dadprinter.core.model.PrintOutcomeUnknownException
 import com.dadprinter.core.model.PrinterBusyException
 import com.dadprinter.core.model.PrinterCapabilities
 import com.dadprinter.core.raster.PclmEncoder
@@ -225,10 +226,10 @@ class PrintJobOrchestrator(
                 spoolFile
             }
 
-            // 4. Send over IPP/IPPS (with 1 automatic retry if waking printer from sleep)
+            // 4. Send over IPP/IPPS, never twice (see IppPrinterClient.submitJob)
             checkCancelled()
             onProgress(PrintProgress.SendingToPrinter)
-            val result = sendWithWakeRetry(
+            val result = sendDocument(
                 printerUri = target.uri,
                 payloadFile = payloadFile,
                 format = plan.format,
@@ -272,6 +273,16 @@ class PrintJobOrchestrator(
                     detailFr = "Elle termine un autre document. Réessayez dans quelques minutes."
                 )
             }
+            recordHistory(prepared, effectiveOptions, success = false, messageFr = failure.headlineFr)
+            onProgress(failure)
+            failure
+        } catch (e: PrintOutcomeUnknownException) {
+            Log.w(TAG, "Document sent but neither acknowledged nor listed by the printer (${plan.format})", e)
+            val failure = PrintProgress.Failure(
+                headlineFr = "Impression à vérifier",
+                detailFr = "Le document est parti mais l'imprimante n'a pas confirmé l'avoir reçu. " +
+                    "Regardez s'il est sorti avant de réessayer, pour ne pas l'imprimer deux fois."
+            )
             recordHistory(prepared, effectiveOptions, success = false, messageFr = failure.headlineFr)
             onProgress(failure)
             failure
@@ -324,42 +335,28 @@ class PrintJobOrchestrator(
         }
     }
 
-    private fun sendWithWakeRetry(
+    private fun sendDocument(
         printerUri: String,
         payloadFile: File,
         format: PrintDocumentFormat,
         options: PrintOptions,
         capabilities: PrinterCapabilities,
         job: Job
-    ): PrintJobResult {
-        var lastError: Exception? = null
-        for (attempt in 1..2) {
-            try {
-                return CancellableInputStream(
-                    BufferedInputStream(FileInputStream(payloadFile), 64 * 1024),
-                    job
-                ).use { bis ->
-                    ippClient.printStream(
-                        printerUri = printerUri,
-                        documentStream = bis,
-                        format = format,
-                        options = options,
-                        capabilities = capabilities
-                    )
-                }
-            } catch (e: Exception) {
-                // An aborted upload is a cancellation, never a reason to resend the document
-                if (!job.isActive) throw CancellationException("Impression annulée")
-                // A busy printer is awake: resending the whole document right away would be refused too
-                if (e is PrinterBusyException) throw e
-                lastError = e
-                if (attempt == 1) {
-                    // Brief pause to let sleeping Wi-Fi printers (e.g. HP ENVY) wake up
-                    runCatching { Thread.sleep(1_200L) }
-                }
-            }
+    ): PrintJobResult = try {
+        ippClient.submitJob(
+            printerUri = printerUri,
+            openDocument = { CancellableInputStream(BufferedInputStream(FileInputStream(payloadFile), 64 * 1024), job) },
+            format = format,
+            options = options,
+            capabilities = capabilities,
+            // An aborted upload is a cancellation, never a reason to resend the document
+            mayRetry = { job.isActive }
+        ).also {
+            if (it.confirmedByJobList) Log.w(TAG, "No answer to Print-Job, but the printer lists job ${it.jobId} (${it.state})")
         }
-        throw lastError ?: IllegalStateException("Échec de l'envoi IPP")
+    } catch (e: Exception) {
+        if (!job.isActive) throw CancellationException("Impression annulée")
+        throw e
     }
 
     private companion object {

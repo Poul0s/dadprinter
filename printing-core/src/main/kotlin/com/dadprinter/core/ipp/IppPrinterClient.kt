@@ -6,6 +6,7 @@ import com.dadprinter.core.model.DuplexMode
 import com.dadprinter.core.model.PaperSize
 import com.dadprinter.core.model.PrintDocumentFormat
 import com.dadprinter.core.model.PrintJobResult
+import com.dadprinter.core.model.PrintOutcomeUnknownException
 import com.dadprinter.core.model.PrintOptions
 import com.dadprinter.core.model.PrinterBusyException
 import com.dadprinter.core.model.PrinterCapabilities
@@ -24,6 +25,7 @@ import de.gmuth.ipp.core.IppRequest
 import de.gmuth.ipp.core.IppResolution
 import de.gmuth.ipp.core.IppStatus
 import de.gmuth.ipp.core.IppTag
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.URI
 import java.time.Duration
@@ -34,7 +36,12 @@ import java.time.Duration
  */
 class IppPrinterClient(
     private val fingerprintStore: CertificateFingerprintStore = InMemoryFingerprintStore(),
-    private val timeoutMs: Long = 15_000L
+    private val timeoutMs: Long = 15_000L,
+    /**
+     * How long to wait for the printer's answer once the document is sent. A Pixel on a VPN (Dec 2026) waited
+     * more than 15 s for an HP ENVY 5000 to answer a 2-page Print-Job that it had received and was printing.
+     */
+    private val printTimeoutMs: Long = 60_000L
 ) {
 
     fun getCapabilities(printerUri: String): PrinterCapabilities {
@@ -91,7 +98,13 @@ class IppPrinterClient(
     }
 
     /** Jobs still in the printer's queue (pending, processing…), oldest first. */
-    fun getActiveJobs(printerUri: String): List<PrinterJobInfo> {
+    fun getActiveJobs(printerUri: String): List<PrinterJobInfo> = getJobs(printerUri, "not-completed")
+
+    /**
+     * [whichJobs] is "not-completed" (pending, processing…) or "completed" (the printer's recent history:
+     * completed, canceled and aborted jobs). Oldest first.
+     */
+    fun getJobs(printerUri: String, whichJobs: String): List<PrinterJobInfo> {
         val uri = URI.create(printerUri)
         val request = IppRequest(
             operation = IppOperation.GetJobs,
@@ -107,8 +120,8 @@ class IppPrinterClient(
                 "job-impressions-completed"
             )
         ).apply {
-            operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, "DadPrinter")
-            operationGroup.attribute("which-jobs", IppTag.Keyword, "not-completed")
+            operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, USER_NAME)
+            operationGroup.attribute("which-jobs", IppTag.Keyword, whichJobs)
         }
         val response = buildClient(uri).exchange(request)
         return response.getAttributesGroups(IppTag.Job)
@@ -125,7 +138,7 @@ class IppPrinterClient(
         val uri = URI.create(printerUri)
         val steps = mutableListOf<String>()
         // Home printers have no accounts: cancel in the name of the phone that sent the job
-        fun ownerOf(job: PrinterJobInfo) = job.originatingUserName?.takeIf { it.isNotBlank() } ?: "DadPrinter"
+        fun ownerOf(job: PrinterJobInfo) = job.originatingUserName?.takeIf { it.isNotBlank() } ?: USER_NAME
         fun send(label: String, operation: IppOperation, userName: String, extra: IppRequest.() -> Unit) {
             val answer = runCatching {
                 val request = IppRequest(operation = operation, printerUri = uri).apply {
@@ -173,6 +186,106 @@ class IppPrinterClient(
     }
 
     /**
+     * Sends a document with Print-Job. Print-Job is not idempotent, so once the IPP library has started reading
+     * the document it is never sent again. If the connection then fails, the printer is asked whether it took
+     * the job:
+     * - the whole document was sent and the printer lists the job: success, only the answer was lost or late;
+     * - the upload was cut halfway and the printer lists the job: the job is cancelled, otherwise the printer
+     *   can wait for the rest of the document forever and refuse everything else (HP ENVY 5000, Nov 2026);
+     * - the printer does not list the job: [PrintOutcomeUnknownException].
+     * Only a failure before any byte of the document was read (printer waking up, connection refused) is retried.
+     *
+     * Real case (Pixel on a VPN, Dec 2026): the HP answered after more than 15 s, the old code sent the document
+     * again, and the printer refused the copy as busy, so the app showed "Imprimante occupée" while the
+     * first copy was printing. A printer with a queue would have printed it twice.
+     *
+     * @param openDocument opens a fresh stream of the document for each attempt
+     * @param mayRetry false once the user cancelled the print
+     */
+    fun submitJob(
+        printerUri: String,
+        openDocument: () -> InputStream,
+        format: PrintDocumentFormat,
+        options: PrintOptions,
+        capabilities: PrinterCapabilities? = null,
+        mayRetry: () -> Boolean = { true },
+        retryDelayMs: Long = 1_200L
+    ): PrintJobResult {
+        var attempt = 1
+        while (true) {
+            val startedAtNs = System.nanoTime()
+            val document = DocumentReadCounter(openDocument())
+            try {
+                return document.use { printStream(printerUri, it, format, options, capabilities) }
+            } catch (e: PrinterBusyException) {
+                throw e
+            } catch (e: Exception) {
+                if (document.bytesRead == 0L) {
+                    if (attempt == 1 && mayRetry()) {
+                        attempt++
+                        Thread.sleep(retryDelayMs) // lets a sleeping Wi-Fi printer (e.g. HP ENVY) wake up
+                        continue
+                    }
+                    throw e
+                }
+                val elapsedSeconds = (System.nanoTime() - startedAtNs) / 1_000_000_000L
+                val job = runCatching {
+                    findOwnRecentJob(printerUri, options.jobName, maxAgeSeconds = elapsedSeconds + JOB_MATCH_MARGIN_SECONDS)
+                }.onFailure { e.addSuppressed(it) }.getOrNull()
+                when {
+                    !document.reachedEnd -> {
+                        if (job != null && job.state !in FINISHED_JOB_STATES) {
+                            val answer = runCatching { cancelJob(printerUri, job.id).toString() }
+                                .getOrElse { it.message ?: it.javaClass.simpleName }
+                            e.addSuppressed(IllegalStateException("Upload cut: Cancel-Job ${job.id} -> $answer"))
+                        }
+                        throw e
+                    }
+                    job != null && job.state != "canceled" && job.state != "aborted" -> return PrintJobResult(
+                        jobId = job.id,
+                        jobUri = null,
+                        state = job.state,
+                        statusMessageFr = "Document envoyé à l'imprimante !",
+                        selectedFormat = format,
+                        confirmedByJobList = true
+                    )
+                    job != null -> throw e
+                    else -> throw PrintOutcomeUnknownException(e)
+                }
+            }
+        }
+    }
+
+    /**
+     * The newest job this app created under [jobName] during the last [maxAgeSeconds], whether it is still in
+     * the printer's queue or already in its history of finished jobs.
+     */
+    fun findOwnRecentJob(printerUri: String, jobName: String, maxAgeSeconds: Long): PrinterJobInfo? {
+        val sentName = jobName.take(MAX_JOB_NAME_LENGTH)
+        fun isOurs(job: PrinterJobInfo, inQueue: Boolean): Boolean {
+            val user = job.originatingUserName
+            val sameUser = user.isNullOrBlank() || user.equals(USER_NAME, ignoreCase = true)
+            // Some printers shorten long job names
+            val sameName = job.name == sentName || (job.name.length >= 8 && sentName.startsWith(job.name))
+            // Without a creation time, only a job still in the queue can be the one just sent
+            val recent = job.ageSeconds?.let { it <= maxAgeSeconds } ?: inQueue
+            return sameUser && sameName && recent
+        }
+        val queued = getJobs(printerUri, "not-completed").filter { isOurs(it, inQueue = true) }
+        val finished = getJobs(printerUri, "completed").filter { isOurs(it, inQueue = false) }
+        return (queued + finished).maxByOrNull { it.id }
+    }
+
+    private fun cancelJob(printerUri: String, jobId: Int): IppStatus {
+        val uri = URI.create(printerUri)
+        val request = IppRequest(operation = IppOperation.CancelJob, printerUri = uri).apply {
+            operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, USER_NAME)
+            operationGroup.attribute("job-id", IppTag.Integer, jobId)
+        }
+        return buildClient(uri).exchange(request).status
+    }
+
+    /**
      * Validates a print job against the printer using RFC 8011 Validate-Job (prints NOTHING).
      */
     fun validateJob(
@@ -186,8 +299,8 @@ class IppPrinterClient(
             operation = IppOperation.ValidateJob,
             printerUri = uri
         ).apply {
-            operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, "DadPrinter")
-            operationGroup.attribute("job-name", IppTag.NameWithoutLanguage, options.jobName.take(120))
+            operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, USER_NAME)
+            operationGroup.attribute("job-name", IppTag.NameWithoutLanguage, options.jobName.take(MAX_JOB_NAME_LENGTH))
             operationGroup.attribute("document-format", IppTag.MimeMediaType, format.mimeType)
             createAttributesGroup(IppTag.Job).apply {
                 attribute("copies", IppTag.Integer, options.copies.coerceIn(1, 99))
@@ -208,13 +321,13 @@ class IppPrinterClient(
         capabilities: PrinterCapabilities? = null
     ): PrintJobResult {
         val uri = URI.create(printerUri)
-        val client = buildClient(uri)
+        val client = buildClient(uri, printTimeoutMs)
         val request = IppRequest(
             operation = IppOperation.PrintJob,
             printerUri = uri
         ).apply {
-            operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, "DadPrinter")
-            operationGroup.attribute("job-name", IppTag.NameWithoutLanguage, options.jobName.take(120))
+            operationGroup.attribute("requesting-user-name", IppTag.NameWithoutLanguage, USER_NAME)
+            operationGroup.attribute("job-name", IppTag.NameWithoutLanguage, options.jobName.take(MAX_JOB_NAME_LENGTH))
             operationGroup.attribute("document-format", IppTag.MimeMediaType, format.mimeType)
             createAttributesGroup(IppTag.Job).apply {
                 attribute("copies", IppTag.Integer, options.copies.coerceIn(1, 99))
@@ -252,10 +365,10 @@ class IppPrinterClient(
         )
     }
 
-    private fun buildConfig(uri: URI): IppConfig {
+    private fun buildConfig(uri: URI, timeoutMs: Long): IppConfig {
         val hostKey = "${uri.host}:${if (uri.port > 0) uri.port else 631}"
         return IppConfig(
-            userName = "DadPrinter",
+            userName = USER_NAME,
             timeout = Duration.ofMillis(timeoutMs),
             sslContext = if (uri.scheme.equals("ipps", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)) {
                 TofuSslContext.create(hostKey, fingerprintStore)
@@ -266,7 +379,7 @@ class IppPrinterClient(
         )
     }
 
-    private fun buildClient(uri: URI): IppClient = IppClient(buildConfig(uri))
+    private fun buildClient(uri: URI, timeoutMs: Long = this.timeoutMs): IppClient = IppClient(buildConfig(uri, timeoutMs))
 
     private fun parseCapabilities(printerUri: String, group: IppAttributesGroup): PrinterCapabilities {
         val name = group.getFirstString("printer-name") ?: URI.create(printerUri).host ?: "Imprimante"
@@ -387,4 +500,26 @@ class IppPrinterClient(
 
     private fun IppAttributesGroup.getIntValue(name: String): Int? =
         this[name]?.values?.firstOrNull() as? Int
+
+    private companion object {
+        /** Home printers have no accounts: every job is sent under this name */
+        const val USER_NAME = "DadPrinter"
+        const val MAX_JOB_NAME_LENGTH = 120
+        /** The job starts after the phone starts sending; printer clocks only count whole seconds */
+        const val JOB_MATCH_MARGIN_SECONDS = 5L
+        val FINISHED_JOB_STATES = setOf("completed", "canceled", "aborted")
+    }
+}
+
+/** Tells whether the IPP library took anything from the document, and whether it reached the end. */
+private class DocumentReadCounter(input: InputStream) : FilterInputStream(input) {
+    var bytesRead = 0L
+        private set
+    var reachedEnd = false
+        private set
+
+    override fun read(): Int = super.read().also { if (it < 0) reachedEnd = true else bytesRead++ }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int =
+        super.read(b, off, len).also { if (it < 0) reachedEnd = true else bytesRead += it }
 }

@@ -27,6 +27,10 @@ Le 28/11/2026, une interrogation **en lecture seule** (`Get-Printer-Attributes` 
   - Le bouton « Débloquer l'imprimante » (`Cancel-Job` au nom du téléphone d'origine) **n'a pas libéré** l'imprimante (réponse non conservée) ; redémarrer le téléphone non plus. Seul un **arrêt/redémarrage de l'imprimante** a vidé la file.
   - Après redémarrage : historique des travaux vidé, numéros repartant à 1, horloge revenue au `01/01/2014`. L'âge d'un travail se calcule donc avec l'horloge interne (`job-printer-up-time - time-at-creation`), jamais avec les dates.
   - Opérations utiles annoncées : `Cancel-Job`, `Cancel-My-Jobs` (`job-ids-supported = true`), `Create-Job`, `Send-Document`, `Close-Job` ; `multiple-operation-time-out = 120` s (`process-job`).
+- **Réponse tardive à `Print-Job` (constatée le 01/12/2026, Pixel 11 Pro relié à la maison par VPN)** :
+  - Un PDF de 2 pages a été reçu et imprimé (un seul travail, 2 pages), mais la HP a mis **plus de 15 s** à répondre au `Print-Job`. Le renvoi automatique de l'époque a été refusé (`server-error-busy`) puisque l'imprimante traitait le premier envoi.
+  - La HP liste les travaux terminés (`which-jobs = completed`) avec `job-name`, `job-originating-user-name = DadPrinter`, `time-at-creation` et `job-printer-up-time`. DadPrinter s'en sert pour confirmer une réception quand la réponse se perd (`IppPrinterClient.submitJob`).
+  - L'horloge de la HP (`printer-current-time`) avançait d'environ 31 s : comparer des dates entre téléphone et imprimante n'est pas fiable, l'âge se calcule toujours avec l'horloge interne.
 - **Validation IPPS réelle en lecture seule (`IppPrinterClient.validateJob`, 0 page imprimée)** :
   - Connexion `ipps://192.168.1.166:631/ipp/print` (TLS auto-signé TOFU) : **OK** ✅
   - `Validate-Job` accepté par la HP ENVY 5000 pour : **`image/pwg-raster` ✅**, **`image/urf` ✅**, **`application/PCLm` ✅**.

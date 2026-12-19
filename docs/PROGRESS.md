@@ -115,6 +115,13 @@ Bugs constatés sur la `v1.0.0`, corrigés et revérifiés :
 - **Grande police** (Redmi réglé à 145 %) : boutons en hauteur minimale (`heightIn`) au lieu d'une hauteur fixe → plus de texte coupé.
 - Tests : 38 tests JVM verts, dont 4 rejouant l'état réel de la HP sur une imprimante simulée (`StuckJobMockServerTest`) ; page de test imprimée sur la vraie HP après redémarrage de l'imprimante.
 
+### 01/12/2026 — `v1.1.2` (`versionCode = 5`) : « Imprimante occupée » affiché alors que le document s'imprimait
+- **Constat** : depuis un Pixel 11 Pro relié au réseau de la maison par VPN, un PDF de 2 pages sort bien de la HP ENVY 5000, mais l'app affiche « Imprimante occupée ». L'historique de la HP montre **un seul** travail, terminé avec ses 2 pages. Une fois l'horloge de la HP recalée (elle avance d'environ 31 s), l'erreur s'est affichée environ 20 s après la réception du document, pendant l'impression.
+- **Cause** : la HP a répondu au `Print-Job` après plus de 15 s (délai d'attente de l'app). L'ancien `sendWithWakeRetry` a alors **renvoyé le document**, et la HP a refusé cette copie (`server-error-busy`) puisqu'elle imprimait la première. Avec une imprimante qui accepte plusieurs travaux en file, le document serait sorti **deux fois**.
+- **Correctif** (`IppPrinterClient.submitJob`) : un document n'est plus jamais renvoyé dès que l'envoi a commencé (seul un échec avant le premier octet, par exemple une imprimante qui se réveille, est retenté). En cas d'échec après l'envoi complet, l'app consulte la file et l'historique de l'imprimante (`Get-Jobs`, même nom, utilisateur `DadPrinter`, créé depuis le début de l'envoi) : travail trouvé → succès normal ; rien trouvé → **« Impression à vérifier »** (regarder si le document est sorti avant de réessayer). Envoi coupé en cours de route → le travail à moitié reçu est annulé (`Cancel-Job`), pour qu'il ne bloque pas l'imprimante comme en v1.1.1.
+- Attente de la réponse à `Print-Job` portée de 15 s à 60 s (les autres requêtes restent à 15 s).
+- Tests : 43 tests JVM verts, dont 5 nouveaux (`PrintJobRecoveryMockServerTest`) : réponse tardive confirmée par la file sans 2e envoi, ancien travail du même nom ignoré, envoi coupé → travail annulé, imprimante injoignable → 1 seule nouvelle tentative (aucune après annulation). Pas de nouvel essai réel sur la HP (le Pixel n'est pas branché au serveur).
+
 ---
 
 ## Prochaines étapes (v1.1 / Ajustements après test sur Redmi & HP)

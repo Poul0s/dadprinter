@@ -51,6 +51,7 @@ Après une coupure de courant, la box (Livebox, Freebox, Bbox…) peut donner un
 - **« Imprimante occupée »** : elle termine un autre document. À l'impression, DadPrinter attend tout seul qu'elle soit libre (jusqu'à environ une minute).
 - **« Imprimante bloquée »** : un ancien document (souvent un envoi interrompu) est resté coincé dans l'imprimante, qui refuse alors tout le reste. Appuyez sur le bouton rouge **Débloquer l'imprimante**.
 - Si ça ne suffit pas : **éteignez l'imprimante** avec son bouton ⏻, attendez 10 secondes, rallumez-la, puis appuyez sur **Actualiser** (↻). Redémarrer le téléphone ne sert à rien : le document coincé est dans l'imprimante.
+- **« Impression à vérifier »** : le document est parti, mais l'imprimante n'a pas confirmé l'avoir reçu (connexion lente, par exemple à distance par VPN). Regardez s'il est sorti **avant** d'appuyer sur **Réessayer**, pour ne pas l'imprimer deux fois.
 
 ---
 
