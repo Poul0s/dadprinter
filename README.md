@@ -13,8 +13,9 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
 ![Protocols](https://img.shields.io/badge/IPP%20%2F%20IPPS-PWG%20%C2%B7%20URF%20%C2%B7%20PCLm%20%C2%B7%20PDF-0F766E?style=flat-square)
 ![APK](https://img.shields.io/badge/Release%20APK-~2.4%20MB-334155?style=flat-square)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
 
-[Download APK (GitHub)](https://github.com/Poul0s/dadprinter/releases/latest) · [Download APK (Forgejo)](https://git.psalame.fr/psalame/dadprinter/releases) · [Architecture](docs/ARCHITECTURE.md) · [Compatibility](docs/COMPATIBILITY.md)
+[Download APK (GitHub)](https://github.com/Poul0s/dadprinter/releases/latest) · [Download APK (Forgejo)](https://git.psalame.fr/psalame/dadprinter/releases) · [Architecture](docs/ARCHITECTURE.md) · [Compatibility](docs/COMPATIBILITY.md) · [License](LICENSE)
 
 </div>
 
@@ -28,6 +29,35 @@ Printing a PDF from WhatsApp, a photo, or a Word document on Android is still fa
 - **Built for everyone** (parents, seniors, everyday users): large high-contrast buttons (tested with 145%+ font scaling), zero network jargon, and clear actionable messages *(app UI is currently in French)*.
 - **Zero cloud, zero ads, zero tracking**: no location permission, no broad storage access — everything stays on your local Wi-Fi network.
 - **Broad Wi-Fi printer support**: HP (ENVY, DeskJet, OfficeJet, Smart Tank, LaserJet), Canon (PIXMA, MAXIFY, i-SENSYS), Epson (EcoTank, WorkForce), Brother, Samsung, Xerox, Lexmark, Kyocera, and other IPP/AirPrint/Mopria printers.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/home.png" width="210" alt="DadPrinter Home Screen">
+      <br>
+      <sub><b>Home Screen</b><br>Live printer status, oversized buttons &amp; print history</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/print-confirm.png" width="210" alt="DadPrinter Print Confirmation Sheet">
+      <br>
+      <sub><b>Share &amp; Print Preview</b><br>Page preview, B&amp;W / Color, copies &amp; duplex</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/setup-ready.png" width="210" alt="DadPrinter Guided Printer Setup">
+      <br>
+      <sub><b>Guided Setup</b><br>Test page &amp; Android Print Service shortcut</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/settings.png" width="210" alt="DadPrinter Settings">
+      <br>
+      <sub><b>Settings</b><br>1-click share toggle, duplex default &amp; printer tools</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -154,3 +184,9 @@ dadprinter/
 - [Technical Architecture (FR)](docs/ARCHITECTURE.md)
 - [Printer & Android Compatibility Matrix (FR)](docs/COMPATIBILITY.md)
 - [Progress & Changelog (FR)](docs/PROGRESS.md)
+
+---
+
+## License
+
+This project is licensed under the **[MIT License](LICENSE)** — you are free to use, modify, distribute, and resell it for both personal and commercial purposes, provided the original copyright and license notice are included.
